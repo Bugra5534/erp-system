@@ -1,0 +1,957 @@
+{
+ "rop": [
+  {
+   "item_code": "RM001",
+   "item_type": "RAW",
+   "balance": 8864.79,
+   "d_bar": 297.90035714285716,
+   "sigma_d": 776.7258925986704,
+   "L": 4,
+   "z": 1.65,
+   "rop": 3754.796874147041,
+   "eoq": 5788.614039504543,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM002",
+   "item_type": "RAW",
+   "balance": 1988.08,
+   "d_bar": 71.85428571428571,
+   "sigma_d": 199.58053470417457,
+   "L": 4,
+   "z": 1.28,
+   "rop": 798.3433116998297,
+   "eoq": 860.5357721362026,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM003",
+   "item_type": "RAW",
+   "balance": 9867.87,
+   "d_bar": 333.8975,
+   "sigma_d": 876.3100938071713,
+   "L": 3,
+   "z": 1.65,
+   "rop": 3506.0849493381247,
+   "eoq": 2359.8246886400098,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM004",
+   "item_type": "RAW",
+   "balance": 1700.35,
+   "d_bar": 68.41607142857143,
+   "sigma_d": 174.4408217247176,
+   "L": 7,
+   "z": 1.28,
+   "rop": 1069.6671019601358,
+   "eoq": 990.5618669406161,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM005",
+   "item_type": "RAW",
+   "balance": 4511.05,
+   "d_bar": 181.7482142857143,
+   "sigma_d": 458.70584502451686,
+   "L": 7,
+   "z": 1.65,
+   "rop": 3274.713124929901,
+   "eoq": 1469.3848667218551,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM006",
+   "item_type": "RAW",
+   "balance": 2757.68,
+   "d_bar": 95.9042857142857,
+   "sigma_d": 279.65415749309824,
+   "L": 4,
+   "z": 1.65,
+   "rop": 1306.475862584367,
+   "eoq": 1362.7298294605405,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM007",
+   "item_type": "RAW",
+   "balance": 1073.04,
+   "d_bar": 81.03428571428572,
+   "sigma_d": 231.28134406883257,
+   "L": 5,
+   "z": 1.65,
+   "rop": 1258.4867605593838,
+   "eoq": 1128.3012641002397,
+   "below_rop": 1
+  },
+  {
+   "item_code": "RM008",
+   "item_type": "RAW",
+   "balance": 4277.68,
+   "d_bar": 156.65428571428575,
+   "sigma_d": 405.6109631109189,
+   "L": 3,
+   "z": 1.65,
+   "rop": 1629.1518708977014,
+   "eoq": 1528.8580110709804,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM009",
+   "item_type": "RAW",
+   "balance": 3512.15,
+   "d_bar": 141.1017857142857,
+   "sigma_d": 357.1854442521168,
+   "L": 3,
+   "z": 1.65,
+   "rop": 1444.0998634712569,
+   "eoq": 5700.304479427336,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM010",
+   "item_type": "RAW",
+   "balance": 10341.95,
+   "d_bar": 379.53749999999997,
+   "sigma_d": 1016.1413023044944,
+   "L": 7,
+   "z": 1.65,
+   "rop": 7092.716851618344,
+   "eoq": 4684.606136428691,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM011",
+   "item_type": "RAW",
+   "balance": 3422.11,
+   "d_bar": 135.49607142857144,
+   "sigma_d": 366.68652923312,
+   "L": 10,
+   "z": 1.65,
+   "rop": 3268.242336755363,
+   "eoq": 2251.2408436456935,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM012",
+   "item_type": "RAW",
+   "balance": 3700.28,
+   "d_bar": 153.66857142857143,
+   "sigma_d": 426.82569798120505,
+   "L": 7,
+   "z": 1.65,
+   "rop": 2938.983172549223,
+   "eoq": 1386.6921277225738,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM013",
+   "item_type": "RAW",
+   "balance": 4996.92,
+   "d_bar": 206.50285714285715,
+   "sigma_d": 540.7034777361607,
+   "L": 3,
+   "z": 1.65,
+   "rop": 2164.7762986211305,
+   "eoq": 3107.750870896005,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM014",
+   "item_type": "RAW",
+   "balance": 1997.64,
+   "d_bar": 82.29857142857144,
+   "sigma_d": 222.7206825985024,
+   "L": 5,
+   "z": 1.28,
+   "rop": 1048.9566475881768,
+   "eoq": 842.3670049204372,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM015",
+   "item_type": "RAW",
+   "balance": 2886.39,
+   "d_bar": 94.8075,
+   "sigma_d": 243.37290994175692,
+   "L": 3,
+   "z": 1.65,
+   "rop": 979.9540045882627,
+   "eoq": 1315.2476892455732,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM016",
+   "item_type": "RAW",
+   "balance": 1686.4,
+   "d_bar": 54.55714285714286,
+   "sigma_d": 142.85147085300773,
+   "L": 3,
+   "z": 1.65,
+   "rop": 571.9243375694625,
+   "eoq": 1668.128450243802,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM017",
+   "item_type": "RAW",
+   "balance": 7503.68,
+   "d_bar": 271.36857142857144,
+   "sigma_d": 713.4003951587764,
+   "L": 3,
+   "z": 2.33,
+   "rop": 3693.1602664782,
+   "eoq": 2214.920011496312,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM018",
+   "item_type": "RAW",
+   "balance": 4795.11,
+   "d_bar": 162.96035714285713,
+   "sigma_d": 475.18774622156127,
+   "L": 3,
+   "z": 1.65,
+   "rop": 1846.9124487518895,
+   "eoq": 2614.7356596387585,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM019",
+   "item_type": "RAW",
+   "balance": 7293.32,
+   "d_bar": 251.8457142857143,
+   "sigma_d": 699.5198939136417,
+   "L": 7,
+   "z": 2.33,
+   "rop": 6075.1807261000295,
+   "eoq": 2459.18907411684,
+   "below_rop": 0
+  },
+  {
+   "item_code": "RM020",
+   "item_type": "RAW",
+   "balance": 2216.0,
+   "d_bar": 86.85714285714286,
+   "sigma_d": 238.13471977413278,
+   "L": 7,
+   "z": 1.28,
+   "rop": 1414.4579162270857,
+   "eoq": 941.6969824700549,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG001",
+   "item_type": "FINISHED",
+   "balance": 0.0,
+   "d_bar": 141.42857142857142,
+   "sigma_d": 292.8242335361466,
+   "L": 7,
+   "z": 1.65,
+   "rop": 2268.321164653077,
+   "eoq": 854.2098523352104,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG002",
+   "item_type": "FINISHED",
+   "balance": 0.0,
+   "d_bar": 81.39285714285714,
+   "sigma_d": 192.04230615803735,
+   "L": 7,
+   "z": 1.65,
+   "rop": 1408.1087024408664,
+   "eoq": 769.0943243736947,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG003",
+   "item_type": "FINISHED",
+   "balance": 550.0,
+   "d_bar": 97.5,
+   "sigma_d": 223.84890737578627,
+   "L": 7,
+   "z": 1.65,
+   "rop": 1659.7100912802734,
+   "eoq": 815.7233425548379,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG004",
+   "item_type": "FINISHED",
+   "balance": 657.0,
+   "d_bar": 139.28571428571428,
+   "sigma_d": 233.17341458631444,
+   "L": 7,
+   "z": 1.65,
+   "rop": 1992.9161311227954,
+   "eoq": 1052.1152538128933,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG005",
+   "item_type": "FINISHED",
+   "balance": 540.0,
+   "d_bar": 103.17857142857143,
+   "sigma_d": 188.8364084424377,
+   "L": 7,
+   "z": 1.65,
+   "rop": 1546.6133891019583,
+   "eoq": 875.9396050002833,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG006",
+   "item_type": "FINISHED",
+   "balance": 710.0,
+   "d_bar": 89.64285714285714,
+   "sigma_d": 226.54379255916493,
+   "L": 5,
+   "z": 1.65,
+   "rop": 1284.050363785077,
+   "eoq": 736.3437972758826,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG007",
+   "item_type": "FINISHED",
+   "balance": 1090.0,
+   "d_bar": 112.14285714285714,
+   "sigma_d": 209.78573094958796,
+   "L": 7,
+   "z": 1.65,
+   "rop": 1700.8174399591512,
+   "eoq": 892.2461463619715,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG008",
+   "item_type": "FINISHED",
+   "balance": 819.0,
+   "d_bar": 105.32142857142857,
+   "sigma_d": 278.37811397202967,
+   "L": 10,
+   "z": 1.65,
+   "rop": 2505.723955688654,
+   "eoq": 673.6449423688874,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG009",
+   "item_type": "FINISHED",
+   "balance": 460.0,
+   "d_bar": 120.71428571428571,
+   "sigma_d": 374.4124144371499,
+   "L": 5,
+   "z": 1.65,
+   "rop": 1984.9705855685584,
+   "eoq": 1018.8327705485133,
+   "below_rop": 0
+  },
+  {
+   "item_code": "FG010",
+   "item_type": "FINISHED",
+   "balance": 410.0,
+   "d_bar": 76.39285714285714,
+   "sigma_d": 205.17532507873364,
+   "L": 7,
+   "z": 1.65,
+   "rop": 1430.4407607865191,
+   "eoq": 824.8284847780393,
+   "below_rop": 0
+  }
+ ],
+ "load": [
+  {
+   "machine": "M1",
+   "week": 1,
+   "required_h": 55.820499999999996,
+   "available_h": 75.0,
+   "load_pct": 74.42733333333332,
+   "flag": "OK"
+  },
+  {
+   "machine": "M1",
+   "week": 2,
+   "required_h": 55.648,
+   "available_h": 76.0,
+   "load_pct": 73.22105263157896,
+   "flag": "OK"
+  },
+  {
+   "machine": "M1",
+   "week": 3,
+   "required_h": 59.60650000000001,
+   "available_h": 80.0,
+   "load_pct": 74.50812500000002,
+   "flag": "OK"
+  },
+  {
+   "machine": "M1",
+   "week": 4,
+   "required_h": 60.36999999999999,
+   "available_h": 75.0,
+   "load_pct": 80.49333333333333,
+   "flag": "OK"
+  },
+  {
+   "machine": "M2",
+   "week": 1,
+   "required_h": 58.72933333333334,
+   "available_h": 78.0,
+   "load_pct": 75.2940170940171,
+   "flag": "OK"
+  },
+  {
+   "machine": "M2",
+   "week": 2,
+   "required_h": 43.55633333333334,
+   "available_h": 76.0,
+   "load_pct": 57.31096491228071,
+   "flag": "OK"
+  },
+  {
+   "machine": "M2",
+   "week": 3,
+   "required_h": 55.3965,
+   "available_h": 76.0,
+   "load_pct": 72.89013157894738,
+   "flag": "OK"
+  },
+  {
+   "machine": "M2",
+   "week": 4,
+   "required_h": 51.839666666666666,
+   "available_h": 80.0,
+   "load_pct": 64.79958333333333,
+   "flag": "OK"
+  },
+  {
+   "machine": "M3",
+   "week": 1,
+   "required_h": 49.753,
+   "available_h": 74.0,
+   "load_pct": 67.23378378378379,
+   "flag": "OK"
+  },
+  {
+   "machine": "M3",
+   "week": 2,
+   "required_h": 69.80616666666666,
+   "available_h": 76.0,
+   "load_pct": 91.8502192982456,
+   "flag": "WARNING"
+  },
+  {
+   "machine": "M3",
+   "week": 3,
+   "required_h": 45.771,
+   "available_h": 76.0,
+   "load_pct": 60.225,
+   "flag": "OK"
+  },
+  {
+   "machine": "M3",
+   "week": 4,
+   "required_h": 82.58983333333333,
+   "available_h": 78.0,
+   "load_pct": 105.88440170940171,
+   "flag": "OVERLOAD"
+  },
+  {
+   "machine": "M4",
+   "week": 1,
+   "required_h": 64.33616666666667,
+   "available_h": 78.0,
+   "load_pct": 82.48226495726496,
+   "flag": "OK"
+  },
+  {
+   "machine": "M4",
+   "week": 2,
+   "required_h": 45.724999999999994,
+   "available_h": 80.0,
+   "load_pct": 57.156249999999986,
+   "flag": "OK"
+  },
+  {
+   "machine": "M4",
+   "week": 3,
+   "required_h": 63.08966666666667,
+   "available_h": 79.0,
+   "load_pct": 79.86033755274262,
+   "flag": "OK"
+  },
+  {
+   "machine": "M4",
+   "week": 4,
+   "required_h": 57.39533333333333,
+   "available_h": 76.0,
+   "load_pct": 75.5201754385965,
+   "flag": "OK"
+  },
+  {
+   "machine": "M5",
+   "week": 1,
+   "required_h": 49.35033333333333,
+   "available_h": 74.0,
+   "load_pct": 66.68963963963964,
+   "flag": "OK"
+  },
+  {
+   "machine": "M5",
+   "week": 2,
+   "required_h": 59.42583333333333,
+   "available_h": 77.0,
+   "load_pct": 77.17640692640693,
+   "flag": "OK"
+  },
+  {
+   "machine": "M5",
+   "week": 3,
+   "required_h": 45.214,
+   "available_h": 78.0,
+   "load_pct": 57.96666666666666,
+   "flag": "OK"
+  },
+  {
+   "machine": "M5",
+   "week": 4,
+   "required_h": 45.987833333333334,
+   "available_h": 77.0,
+   "load_pct": 59.72445887445888,
+   "flag": "OK"
+  }
+ ],
+ "load_period": [
+  {
+   "machine": "M1",
+   "required_h": 231.445,
+   "available_h": 306.0,
+   "load_pct": 75.63562091503267
+  },
+  {
+   "machine": "M2",
+   "required_h": 209.52183333333335,
+   "available_h": 310.0,
+   "load_pct": 67.58768817204302
+  },
+  {
+   "machine": "M3",
+   "required_h": 247.92,
+   "available_h": 304.0,
+   "load_pct": 81.55263157894737
+  },
+  {
+   "machine": "M4",
+   "required_h": 230.54616666666666,
+   "available_h": 313.0,
+   "load_pct": 73.65692225772098
+  },
+  {
+   "machine": "M5",
+   "required_h": 199.978,
+   "available_h": 306.0,
+   "load_pct": 65.35228758169934
+  }
+ ],
+ "kpi_machine_week": [
+  {
+   "machine": "M1",
+   "week": 1,
+   "planned_min": 4500.0,
+   "run_min": 3180.56,
+   "availability": 0.7067911111111111,
+   "performance": 0.8931081319013005,
+   "quality": 0.9691629955947136,
+   "oee": 0.6117753108174254,
+   "utilisation": 0.7401244444444445,
+   "scrap_ratio": 0.030837004405286344
+  },
+  {
+   "machine": "M1",
+   "week": 2,
+   "planned_min": 4560.0,
+   "run_min": 3206.88,
+   "availability": 0.7032631578947368,
+   "performance": 0.8920960559796438,
+   "quality": 0.9703872437357631,
+   "oee": 0.6087998891020262,
+   "utilisation": 0.7361578947368421,
+   "scrap_ratio": 0.029612756264236904
+  },
+  {
+   "machine": "M1",
+   "week": 3,
+   "planned_min": 4800.0,
+   "run_min": 3408.26,
+   "availability": 0.7100541666666668,
+   "performance": 0.8982278347309184,
+   "quality": 0.9713664371148967,
+   "oee": 0.6195282046635254,
+   "utilisation": 0.7413041666666668,
+   "scrap_ratio": 0.028633562885103298
+  },
+  {
+   "machine": "M1",
+   "week": 4,
+   "planned_min": 4500.0,
+   "run_min": 1836.3899999999999,
+   "availability": 0.40808666666666665,
+   "performance": 0.9005685066897555,
+   "quality": 0.9732057416267943,
+   "oee": 0.35766284210526317,
+   "utilisation": 0.4280866666666666,
+   "scrap_ratio": 0.026794258373205742
+  },
+  {
+   "machine": "M2",
+   "week": 1,
+   "planned_min": 4680.0,
+   "run_min": 3145.26,
+   "availability": 0.6720641025641027,
+   "performance": 0.9244596631121116,
+   "quality": 0.9749894022891056,
+   "oee": 0.6057571656829819,
+   "utilisation": 0.7137307692307693,
+   "scrap_ratio": 0.025010597710894446
+  },
+  {
+   "machine": "M2",
+   "week": 2,
+   "planned_min": 4560.0,
+   "run_min": 2431.95,
+   "availability": 0.5333223684210526,
+   "performance": 0.8844495158206378,
+   "quality": 0.96045197740113,
+   "oee": 0.4530420383586084,
+   "utilisation": 0.5782785087719299,
+   "scrap_ratio": 0.03954802259887006
+  },
+  {
+   "machine": "M2",
+   "week": 3,
+   "planned_min": 4560.0,
+   "run_min": 3038.7,
+   "availability": 0.6663815789473684,
+   "performance": 0.920257346891763,
+   "quality": 0.9773185483870968,
+   "oee": 0.5993333127741228,
+   "utilisation": 0.7036622807017543,
+   "scrap_ratio": 0.022681451612903226
+  },
+  {
+   "machine": "M2",
+   "week": 4,
+   "planned_min": 4800.0,
+   "run_min": 2180.54,
+   "availability": 0.4542791666666667,
+   "performance": 0.909587991965293,
+   "quality": 0.9713432835820895,
+   "oee": 0.40136572276119403,
+   "utilisation": 0.49490416666666665,
+   "scrap_ratio": 0.028656716417910448
+  },
+  {
+   "machine": "M3",
+   "week": 1,
+   "planned_min": 4440.0,
+   "run_min": 2797.81,
+   "availability": 0.6301373873873873,
+   "performance": 0.9282960601327467,
+   "quality": 0.9727626459143969,
+   "oee": 0.5690214533599747,
+   "utilisation": 0.6571644144144144,
+   "scrap_ratio": 0.027237354085603113
+  },
+  {
+   "machine": "M3",
+   "week": 2,
+   "planned_min": 4560.0,
+   "run_min": 4033.6600000000003,
+   "availability": 0.8845745614035089,
+   "performance": 0.9143827194161134,
+   "quality": 0.9742351046698873,
+   "oee": 0.7880000229539227,
+   "utilisation": 0.9163728070175439,
+   "scrap_ratio": 0.02576489533011272
+  },
+  {
+   "machine": "M3",
+   "week": 3,
+   "planned_min": 4560.0,
+   "run_min": 2666.03,
+   "availability": 0.584655701754386,
+   "performance": 0.8947577484124334,
+   "quality": 0.9717868338557993,
+   "oee": 0.5083662005719628,
+   "utilisation": 0.6252258771929824,
+   "scrap_ratio": 0.02821316614420063
+  },
+  {
+   "machine": "M3",
+   "week": 4,
+   "planned_min": 4680.0,
+   "run_min": 2475.83,
+   "availability": 0.5290235042735043,
+   "performance": 0.9032873824131705,
+   "quality": 0.9739938080495356,
+   "oee": 0.4654329308565532,
+   "utilisation": 0.5706901709401709,
+   "scrap_ratio": 0.026006191950464396
+  },
+  {
+   "machine": "M4",
+   "week": 1,
+   "planned_min": 4680.0,
+   "run_min": 3431.73,
+   "availability": 0.733275641025641,
+   "performance": 0.9349331095395034,
+   "quality": 0.9775580068467098,
+   "oee": 0.6701782599083854,
+   "utilisation": 0.7653269230769231,
+   "scrap_ratio": 0.022441993153290225
+  },
+  {
+   "machine": "M4",
+   "week": 2,
+   "planned_min": 4800.0,
+   "run_min": 2491.87,
+   "availability": 0.5191395833333333,
+   "performance": 0.9080457648272181,
+   "quality": 0.9646739130434783,
+   "oee": 0.4547496942934783,
+   "utilisation": 0.5566395833333333,
+   "scrap_ratio": 0.035326086956521736
+  },
+  {
+   "machine": "M4",
+   "week": 3,
+   "planned_min": 4740.0,
+   "run_min": 3503.7200000000003,
+   "availability": 0.7391814345991562,
+   "performance": 0.9054493509755345,
+   "quality": 0.9708426786286447,
+   "oee": 0.6497766072218009,
+   "utilisation": 0.7697721518987343,
+   "scrap_ratio": 0.029157321371355335
+  },
+  {
+   "machine": "M4",
+   "week": 4,
+   "planned_min": 4560.0,
+   "run_min": 1444.32,
+   "availability": 0.31673684210526315,
+   "performance": 0.9156772737343525,
+   "quality": 0.966327329678935,
+   "oee": 0.2802626863262306,
+   "utilisation": 0.34414912280701754,
+   "scrap_ratio": 0.033672670321064996
+  },
+  {
+   "machine": "M5",
+   "week": 1,
+   "planned_min": 4440.0,
+   "run_min": 2844.08,
+   "availability": 0.6405585585585586,
+   "performance": 0.8969403111023599,
+   "quality": 0.9685507862303443,
+   "oee": 0.5564738736824372,
+   "utilisation": 0.6698378378378378,
+   "scrap_ratio": 0.03144921376965576
+  },
+  {
+   "machine": "M5",
+   "week": 2,
+   "planned_min": 4620.0,
+   "run_min": 3269.88,
+   "availability": 0.7077662337662338,
+   "performance": 0.9081697187664379,
+   "quality": 0.9780564263322884,
+   "oee": 0.6286671497781215,
+   "utilisation": 0.7380692640692641,
+   "scrap_ratio": 0.0219435736677116
+  },
+  {
+   "machine": "M5",
+   "week": 3,
+   "planned_min": 4680.0,
+   "run_min": 2452.46,
+   "availability": 0.5240299145299145,
+   "performance": 0.8904842484688843,
+   "quality": 0.9744204636290967,
+   "oee": 0.4547039399249831,
+   "utilisation": 0.562491452991453,
+   "scrap_ratio": 0.025579536370903277
+  },
+  {
+   "machine": "M5",
+   "week": 4,
+   "planned_min": 4620.0,
+   "run_min": 2352.42,
+   "availability": 0.5091818181818182,
+   "performance": 0.9189732275699067,
+   "quality": 0.964804469273743,
+   "oee": 0.45145560920457567,
+   "utilisation": 0.5394848484848485,
+   "scrap_ratio": 0.03519553072625698
+  }
+ ],
+ "kpi_period": [
+  {
+   "machine": "M1",
+   "planned_min": 18360.0,
+   "run_min": 11632.09,
+   "availability": 0.6335561002178649,
+   "performance": 0.8955069983124271,
+   "quality": 0.9706145251396648,
+   "oee": 0.5506819571694599,
+   "utilisation": 0.6629678649237473,
+   "scrap_ratio": 0.029385474860335197
+  },
+  {
+   "machine": "M2",
+   "planned_min": 18600.0,
+   "run_min": 10796.45,
+   "availability": 0.5804543010752689,
+   "performance": 0.911260831106521,
+   "quality": 0.9720204465967178,
+   "oee": 0.5141456164209198,
+   "utilisation": 0.6215833333333334,
+   "scrap_ratio": 0.027979553403282217
+  },
+  {
+   "machine": "M3",
+   "planned_min": 18240.0,
+   "run_min": 11973.33,
+   "availability": 0.6564325657894737,
+   "performance": 0.9109697970405894,
+   "quality": 0.9733278054173576,
+   "oee": 0.582040529155514,
+   "utilisation": 0.6917944078947368,
+   "scrap_ratio": 0.026672194582642344
+  },
+  {
+   "machine": "M4",
+   "planned_min": 18780.0,
+   "run_min": 10871.64,
+   "availability": 0.5788945686900958,
+   "performance": 0.9167100823794755,
+   "quality": 0.9711730791857865,
+   "oee": 0.5153806610086685,
+   "utilisation": 0.6108434504792332,
+   "scrap_ratio": 0.028826920814213435
+  },
+  {
+   "machine": "M5",
+   "planned_min": 18360.0,
+   "run_min": 10918.84,
+   "availability": 0.5947080610021787,
+   "performance": 0.9036000161189283,
+   "quality": 0.970811274860495,
+   "oee": 0.5216928285375929,
+   "utilisation": 0.6268431372549019,
+   "scrap_ratio": 0.029188725139504938
+  },
+  {
+   "machine": "PLANT",
+   "planned_min": 92340.0,
+   "run_min": 56192.35,
+   "availability": 0.6085374702187567,
+   "performance": 0.9075033879166826,
+   "quality": 0.9715403498005524,
+   "oee": 0.5365329793146092,
+   "utilisation": 0.6425422352176738,
+   "scrap_ratio": 0.028459650199447684
+  }
+ ],
+ "turnover_week": [
+  {
+   "week": 1,
+   "opening_value": 1248621.8900000001,
+   "closing_value": 1768110.6913,
+   "consumption_value": 708340.6787,
+   "turnover": 0.4696078685202882
+  },
+  {
+   "week": 2,
+   "opening_value": 1768110.6913,
+   "closing_value": 2043920.7318000002,
+   "consumption_value": 604290.2694999999,
+   "turnover": 0.3170436979286924
+  },
+  {
+   "week": 3,
+   "opening_value": 2043920.7318000002,
+   "closing_value": 1627912.7913000002,
+   "consumption_value": 647890.7105,
+   "turnover": 0.35289764986567723
+  },
+  {
+   "week": 4,
+   "opening_value": 1627912.7913000002,
+   "closing_value": 2626111.3583,
+   "consumption_value": 772230.983,
+   "turnover": 0.36305904989872323
+  }
+ ],
+ "turnover_period": {
+  "opening_value": 1248621.8900000001,
+  "closing_value": 2626111.3583,
+  "consumption_value": 2732752.6417,
+  "turnover": 1.4105500774273778
+ },
+ "otd_week": [
+  {
+   "week": 1,
+   "orders_due": 13,
+   "on_time": 10,
+   "otd": 0.7692307692307693
+  },
+  {
+   "week": 2,
+   "orders_due": 15,
+   "on_time": 14,
+   "otd": 0.9333333333333333
+  },
+  {
+   "week": 3,
+   "orders_due": 25,
+   "on_time": 18,
+   "otd": 0.72
+  },
+  {
+   "week": 4,
+   "orders_due": 34,
+   "on_time": 22,
+   "otd": 0.6470588235294118
+  }
+ ],
+ "otd_period": {
+  "orders_due": 87,
+  "on_time": 64,
+  "otd": 0.735632183908046
+ },
+ "quality_flag_orders": [
+  "PO-0026"
+ ],
+ "counts": {
+  "items": 30,
+  "machines": 5,
+  "orders": 110,
+  "logs": 279,
+  "tx": 570,
+  "machine_days": 100,
+  "history": 481,
+  "status": {
+   "APPROVED": 1,
+   "CANCELLED": 3,
+   "DELIVERED": 75,
+   "IN_PRODUCTION": 11,
+   "IN_STOCK": 13,
+   "ON_HOLD": 2,
+   "PENDING_DECISION": 1,
+   "RELEASED": 4
+  }
+ }
+}

@@ -1,0 +1,29 @@
+27/27 checks passed (SQLite logic test)
+
+PASS Seed loads with foreign keys ON, 0 FK violations  [0 violations]
+PASS Row counts (30 items, 110 orders)  [{'items': 30, 'orders': 110, 'logs': 279, 'tx': 570}]
+PASS R1 stored balance = ledger for all 30 items
+PASS R1 ledger balance = Python reference
+PASS R2 ROP vs reference (<= 0.01 units)  [max diff 1.36e-12]
+PASS R15 EOQ vs reference (<= 1 unit)  [max diff 2.27e-13]
+PASS R3 open alerts = items at/below ROP (reorder-controlled)  [['RM007']]
+PASS R4 load per machine-week vs reference (<= 1 pp)  [max diff 1.42e-14 pp]
+PASS R4 overload / warning flags match (20 machine-weeks)  [M3-W2 91.9% WARNING, M3-W4 105.9% OVERLOAD]
+PASS R4 most loaded machine in week 4 = M3  [[('M3', 4)]]
+PASS R4 4-week load and bottleneck (fn_load_period)  [bottleneck ['M3']]
+PASS R5 OEE/A/P/Q/utilisation/scrap per machine-week (<= 0.5 pp)  [max diff 0.00e+00 pp]
+PASS R5 4-week KPIs per machine + plant (fn_kpi_period_machine)  [max diff 0.00e+00 pp]
+PASS R5 inventory turnover 4 weeks (<= 0.01 times)  [1.4106]
+PASS R5 on-time delivery 4 weeks (<= 0.5 pp)  [64/87]
+PASS R5 weekly turnover components match
+PASS R5 weekly OTD components match
+PASS Rule Q quality flag (scrap > 5 %)  [['PO-0026']]
+PASS R18 missing ideal cycle -> OEE NOT_COMPUTABLE (NULL, not 0)  [{'performance': None, 'oee': None, 'oee_status': 'NOT_COMPUTABLE'}]
+PASS Rules M/C: extra order on M3 week 4 is flagged OVERLOAD  [load after 109.0%]
+PASS Rules M/C: huge order fails rule M (material short)  [4 materials short]
+PASS R10 every stored history step is an allowed transition  [0 illegal]
+PASS R10 sample illegal transitions are not in the allowed table
+PASS R10 last history step = current status for all 110 orders
+PASS R3 alert raised once, closed on recovery, raised again after a new drop  [[1, 0, 0, 1], 2 alerts]
+PASS R8 issue larger than stock is rejected, nothing saved
+PASS R1 balance still equals ledger after the scripted transactions  [max diff 9.1e-13]
