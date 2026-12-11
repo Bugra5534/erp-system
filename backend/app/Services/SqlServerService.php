@@ -6,19 +6,25 @@ use RuntimeException;
 
 class SqlServerService
 {
-    public function query(string $sql): array
+    private function runSqlcmd(string $sql, bool $includeHeader): array
     {
-        $batch = "SET NOCOUNT ON;\n" . $sql . "\nGO\n";
+        $batch = "SET NOCOUNT ON;\n" . trim($sql) . "\nGO\n";
         $tmpFile = tempnam(sys_get_temp_dir(), 'erp_sql_');
         file_put_contents($tmpFile, $batch);
 
+        $home = getenv('HOME') ?: ('/Users/' . get_current_user());
+        putenv("HOME={$home}");
+
+        $headerFlag = $includeHeader ? '' : '-h -1 ';
         $cmd = sprintf(
-            'sqlcmd -C -S %s,%s -U %s -P %s -d %s -W -h -1 -s "|" -i %s 2>&1',
+            'HOME=%s sqlcmd -C -S %s,%s -U %s -P %s -d %s -W %s-s "|" -i %s 2>&1',
+            escapeshellarg($home),
             escapeshellarg(env('DB_HOST', '127.0.0.1')),
             escapeshellarg(env('DB_PORT', '1433')),
             escapeshellarg(env('DB_USERNAME', 'sa')),
             escapeshellarg(env('DB_PASSWORD', 'ErpPassword123!')),
             escapeshellarg(env('DB_DATABASE', 'erp_system')),
+            $headerFlag,
             escapeshellarg($tmpFile)
         );
 
@@ -29,14 +35,32 @@ class SqlServerService
             throw new RuntimeException("SQL Server hatası:\n" . implode("\n", $output));
         }
 
-        $rows = [];
+        $cleanLines = [];
         foreach ($output as $line) {
             $trimmed = trim($line);
-            if ($trimmed === '' || str_starts_with($trimmed, '---') || str_contains($trimmed, 'rows affected)')) {
+            if (
+                $trimmed === '' ||
+                str_contains($trimmed, 'rows affected)') ||
+                str_starts_with($trimmed, "Error getting user's home directory:")
+            ) {
                 continue;
             }
-            $parts = array_map('trim', explode('|', $trimmed));
-            $rows[] = $parts;
+            $cleanLines[] = $trimmed;
+        }
+
+        return $cleanLines;
+    }
+
+    public function query(string $sql): array
+    {
+        $lines = $this->runSqlcmd($sql, false);
+        $rows = [];
+
+        foreach ($lines as $trimmed) {
+            if (str_starts_with($trimmed, '---')) {
+                continue;
+            }
+            $rows[] = array_map('trim', explode('|', $trimmed));
         }
 
         return $rows;
@@ -44,36 +68,12 @@ class SqlServerService
 
     public function queryAssoc(string $selectSql): array
     {
-        $batch = "SET NOCOUNT ON;\n" . trim($selectSql) . "\nGO\n";
-        $tmpFile = tempnam(sys_get_temp_dir(), 'erp_sql_');
-        file_put_contents($tmpFile, $batch);
-
-        $cmd = sprintf(
-            'sqlcmd -C -S %s,%s -U %s -P %s -d %s -W -s "|" -i %s 2>&1',
-            escapeshellarg(env('DB_HOST', '127.0.0.1')),
-            escapeshellarg(env('DB_PORT', '1433')),
-            escapeshellarg(env('DB_USERNAME', 'sa')),
-            escapeshellarg(env('DB_PASSWORD', 'ErpPassword123!')),
-            escapeshellarg(env('DB_DATABASE', 'erp_system')),
-            escapeshellarg($tmpFile)
-        );
-
-        exec($cmd, $output, $exitCode);
-        @unlink($tmpFile);
-
-        if ($exitCode !== 0) {
-            throw new RuntimeException("SQL Server hatası:\n" . implode("\n", $output));
-        }
-
+        $lines = $this->runSqlcmd($selectSql, true);
         $columns = [];
         $rows = [];
         $foundHeader = false;
 
-        foreach ($output as $line) {
-            $trimmed = trim($line);
-            if ($trimmed === '' || str_contains($trimmed, 'rows affected)')) {
-                continue;
-            }
+        foreach ($lines as $trimmed) {
             if (preg_match('/^[-|\s]+$/', $trimmed) && str_contains($trimmed, '---')) {
                 $foundHeader = true;
                 continue;
