@@ -30,6 +30,7 @@ import {
   ALL_ROLES,
   CAPACITY_VIEW_ROLES,
   MANAGER_ONLY,
+  MASTER_DATA_ROLES,
   OFFICE_ROLES,
   SHIFT_ONLY,
   STOCK_VIEW_ROLES,
@@ -227,7 +228,7 @@ export const APP_ROUTES: readonly AppRoute[] = [
     path: '/uyarilar',
     title: 'Uyarı Listesi',
     description:
-      'Düşük stok, kapasite ve kalite uyarıları; aktif ve görülen uyarılar ayrı listelenir.',
+      'Düşük stok, kapasite ve kalite uyarıları; görülmemiş ve görülen uyarılar ayrı listelenir.',
     roles: ALL_ROLES,
     icon: BellRing,
     group: 'uyarilar',
@@ -261,8 +262,9 @@ export const APP_ROUTES: readonly AppRoute[] = [
   {
     path: '/ana-veri/kalemler',
     title: 'Kalemler',
-    description: 'Kalem kodu, birim, açılış bakiyesi, talep ve tedarik süresi tanımları.',
-    roles: OFFICE_ROLES,
+    description:
+      'Hammadde ve mamul tanımları: talep, tedarik süresi ve hizmet düzeyinden ROP; EOQ girdileri ve ürün ağacı.',
+    roles: MASTER_DATA_ROLES,
     icon: Boxes,
     group: 'ana_veri',
     inNav: true,
@@ -271,8 +273,9 @@ export const APP_ROUTES: readonly AppRoute[] = [
   {
     path: '/ana-veri/makineler',
     title: 'Makineler',
-    description: 'Makine kodu, adı, ideal çevrim süresi ve planlanmış işlem süresi.',
-    roles: OFFICE_ROLES,
+    description:
+      'Makine kodu, adı, ideal çevrim süresi, planlanmış işlem süresi ve varsayılan haftalık planlı saat.',
+    roles: MASTER_DATA_ROLES,
     icon: Wrench,
     group: 'ana_veri',
     inNav: true,
@@ -281,8 +284,9 @@ export const APP_ROUTES: readonly AppRoute[] = [
   {
     path: '/ana-veri/vardiya-takvimi',
     title: 'Vardiya Takvimi',
-    description: 'Makine ve hafta bazında planlı saat ve planlı duruş.',
-    roles: OFFICE_ROLES,
+    description:
+      'Makine ve hafta bazında planlı saat ve planlı duruş; kullanılabilir saat ve güncel yük önizlemesiyle.',
+    roles: MASTER_DATA_ROLES,
     icon: CalendarDays,
     group: 'ana_veri',
     inNav: true,

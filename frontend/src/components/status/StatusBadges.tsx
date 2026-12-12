@@ -1,6 +1,7 @@
 // spec §4.4: durum → renk / simge / etiket eşlemesi. Ekranlar renk veya simgeyi
 // kendileri seçmez; her zaman bu bileşenleri kullanır.
 import {
+  BellRing,
   CircleAlert,
   CircleArrowRight,
   CircleCheck,
@@ -9,6 +10,8 @@ import {
   Clock,
   Eye,
   Info,
+  Layers,
+  Package,
   Minus,
   TrendingUp,
   TriangleAlert,
@@ -17,6 +20,8 @@ import {
 import { Badge, type BadgeTone } from '../ui/Badge'
 import {
   ALERT_LEVEL_LABELS,
+  ALERT_TYPE_LABELS,
+  ITEM_TYPE_LABELS,
   CAPACITY_STATUS_LABELS,
   NOT_CALCULABLE_LABEL,
   ORDER_FLAG_LABELS,
@@ -26,6 +31,8 @@ import {
   STOCK_STATUS_LABELS,
   STOCK_TX_KIND_LABELS,
   type AlertLevel,
+  type AlertType,
+  type ItemType,
   type CapacityStatus,
   type OrderFlag,
   type OrderRuleOutcome,
@@ -36,6 +43,7 @@ import {
   type StockTxKind,
 } from '../../types/erp'
 import { formatPercent } from '../../utils/format'
+import { ALERT_TYPE_ICONS } from './alert-icons'
 import { CAPACITY_STATUS_ICONS, SCRAP_LEVEL_ICONS } from './capacity-icons'
 import { ORDER_FLAG_META, RULE_OUTCOME_META } from './order-flags'
 import { ROLE_ICONS } from './role-icons'
@@ -219,6 +227,46 @@ export function PeakMachineBadge() {
   return (
     <Badge tone="sky" icon={TrendingUp}>
       En Yüklü
+    </Badge>
+  )
+}
+
+/** Uyarı türü (spec §3.12): Düşük Stok · Kapasite · Kalite. Önem rengiyle karışmaması için sky tonu. */
+export function AlertTypeBadge({ type }: { type: AlertType }) {
+  return (
+    <Badge tone="sky" icon={ALERT_TYPE_ICONS[type]}>
+      {ALERT_TYPE_LABELS[type]}
+    </Badge>
+  )
+}
+
+/** Henüz görülmemiş uyarı. */
+export function UnseenBadge() {
+  return (
+    <Badge tone="sky" icon={BellRing}>
+      Yeni
+    </Badge>
+  )
+}
+
+/** Ana veri kaydının durumu: Aktif (emerald) · Pasif (slate). */
+export function ActiveBadge({ active }: { active: boolean }) {
+  return active ? (
+    <Badge tone="emerald" icon={CircleCheck}>
+      Aktif
+    </Badge>
+  ) : (
+    <Badge tone="slate" icon={CirclePause}>
+      Pasif
+    </Badge>
+  )
+}
+
+/** Kalem türü: Hammadde · Mamul. */
+export function ItemTypeBadge({ type }: { type: ItemType }) {
+  return (
+    <Badge tone="slate" icon={type === 'mamul' ? Package : Layers}>
+      {ITEM_TYPE_LABELS[type]}
     </Badge>
   )
 }

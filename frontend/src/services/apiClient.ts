@@ -85,7 +85,9 @@ function toApiError(status: number, body: unknown): ApiRequestError {
   return new ApiRequestError(status, message ?? fallbackMessage(status), fieldErrors)
 }
 
-async function request(method: 'GET' | 'POST', path: string, query?: Query, body?: unknown) {
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+async function request(method: HttpMethod, path: string, query?: Query, body?: unknown) {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   let response: Response
@@ -153,6 +155,18 @@ export async function apiGetList(path: string, query?: Query): Promise<ListEnvel
 
 export async function apiPost(path: string, body?: unknown): Promise<unknown> {
   return unwrapEnvelope(await request('POST', path, undefined, body ?? {}))
+}
+
+export async function apiPut(path: string, body?: unknown): Promise<unknown> {
+  return unwrapEnvelope(await request('PUT', path, undefined, body ?? {}))
+}
+
+export async function apiPatch(path: string, body?: unknown): Promise<unknown> {
+  return unwrapEnvelope(await request('PATCH', path, undefined, body ?? {}))
+}
+
+export async function apiDelete(path: string): Promise<unknown> {
+  return unwrapEnvelope(await request('DELETE', path))
 }
 
 /** Uç nokta henüz açılmamış (404/405): servis katmanı hazır uçlardan yedek yanıt üretir. */

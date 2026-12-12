@@ -5,7 +5,7 @@
 //   Arka uçtaki `?status=` hatası nedeniyle durum filtresi istemcide uygulanır (bkz. orderLookup.ts).
 // Uç nokta adları API sözleşmesinde kesinleşecek (spec §6 madde 1).
 import { USE_MOCK } from '../config'
-import { MOCK_WEEKS, mockDb } from '../data/mockDb'
+import { mockDb, mockWeek } from '../data/mockDb'
 import type {
   CapacityCell,
   CapacityWeek,
@@ -244,9 +244,13 @@ export async function getOrderFormOptions(): Promise<OrderFormOptions> {
     const db = mockDb.get()
     const weekNumbers = new Set(db.shiftCalendar.map((s) => s.week))
     return {
-      products: db.items.filter((item) => item.itemType === 'mamul').map((item) => ({ ...item })),
-      machines: db.machines.map(({ machineCode, name }) => ({ machineCode, name })),
-      weeks: MOCK_WEEKS.filter((w) => weekNumbers.has(w.week)).map((w) => ({ ...w })),
+      products: db.items
+        .filter((item) => item.itemType === 'mamul' && item.active !== false)
+        .map((item) => ({ ...item })),
+      machines: db.machines
+        .filter((machine) => machine.active !== false)
+        .map(({ machineCode, name }) => ({ machineCode, name })),
+      weeks: [...weekNumbers].sort((a, b) => a - b).map((week) => ({ ...mockWeek(week) })),
     }
   }
   const ctx = await loadApiContext()

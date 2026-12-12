@@ -61,6 +61,19 @@ export const MOCK_WEEKS: readonly MockWeek[] = [
   { week: 6, start: '2026-12-21', end: '2026-12-27' },
 ]
 
+const WEEK_ONE_START = MOCK_WEEKS[0].start
+
+/**
+ * Hafta numarasının tarih aralığı. Tohumdaki 1–6. haftalar MOCK_WEEKS'ten gelir; Vardiya Takvimi'nden
+ * eklenen yeni haftalar 1. haftadan itibaren 7'şer gün ilerletilerek bulunur (API: hafta biçimi, spec §6.10).
+ */
+export function mockWeek(week: number): MockWeek {
+  const seeded = MOCK_WEEKS.find((w) => w.week === week)
+  if (seeded) return seeded
+  const start = addDays(WEEK_ONE_START, (week - 1) * 7)
+  return { week, start, end: addDays(start, 6) }
+}
+
 /** §4.1 KPI örneklerinin hesaplandığı dönem (hafta 1–4, bugüne kadar). */
 export const REFERENCE_PERIOD = { from: '2026-11-16', to: '2026-12-12' } as const
 
@@ -96,7 +109,8 @@ export interface MockDbState {
 
 // 2: M5 makinesi ve M5 siparişleri/üretim kayıtları eklendi (eski oturum verisi yeniden tohumlanır).
 // 3: Sipariş bayraklarına V Termin (dueDateRisk) eklendi; SP-2026-0115 miktarı üretime verilebilir düzeye indirildi.
-const SCHEMA_VERSION = 3
+// 4: Ana veri yönetimi: kalem/makine `active`, makine `defaultWeeklyHours`; düşük stok uyarısına oluşma anı bakiye/ROP/EOQ.
+const SCHEMA_VERSION = 4
 const STORAGE_KEY = 'erp-mock-db'
 
 // ---- Tohum: yardımcılar ----
@@ -113,9 +127,7 @@ function at(date: string, time: string): string {
 }
 
 function weekOf(week: number): MockWeek {
-  const found = MOCK_WEEKS.find((w) => w.week === week)
-  if (!found) throw new Error(`Tanımsız hafta: ${week}`)
-  return found
+  return mockWeek(week)
 }
 
 // ---- Tohum: ana veri ----
@@ -418,7 +430,7 @@ function buildItems(): Item[] {
       (sum, tx) => sum + seedDirection(tx) * tx.qty,
       0,
     )
-    return { ...seed, openingBalance: roundTo(targetBalance - net, 2), rop: computeRop(seed) }
+    return { ...seed, openingBalance: roundTo(targetBalance - net, 2), rop: computeRop(seed), active: true }
   })
 }
 
@@ -502,7 +514,7 @@ export function computeCapacityCells(state: MockDbState): CapacityCell[] {
     const availableHours = entry.plannedHours - entry.plannedDowntimeHours
     const load = computeLoadPct(requiredHours, availableHours)
     const loadPct = load === 'hesaplanamaz' ? 0 : load
-    const week = MOCK_WEEKS.find((w) => w.week === entry.week)
+    const week = mockWeek(entry.week)
     return {
       ...entry,
       availableHours,
@@ -510,8 +522,8 @@ export function computeCapacityCells(state: MockDbState): CapacityCell[] {
       loadPct,
       status: capacityStatusOf(loadPct, state.thresholds),
       machineName: machine?.name,
-      weekStart: week?.start,
-      weekEnd: week?.end,
+      weekStart: week.start,
+      weekEnd: week.end,
       ...(load === 'hesaplanamaz' && { notComputable: true }),
     }
   })
@@ -552,6 +564,11 @@ function buildCapacityAndQualityAlerts(state: MockDbState): void {
   }
 }
 
+/** Vardiya takviminde tanımlı haftalar, tarihleriyle (tohum + sonradan eklenen haftalar). */
+export function mockWeeksOf(state: Readonly<MockDbState>): MockWeek[] {
+  return [...new Set(state.shiftCalendar.map((entry) => entry.week))].sort((a, b) => a - b).map(mockWeek)
+}
+
 // ---- Tohum kurulumu ----
 
 function buildSeed(): MockDbState {
@@ -560,7 +577,7 @@ function buildSeed(): MockDbState {
     schemaVersion: SCHEMA_VERSION,
     items: buildItems(),
     bom: BOM.map((line) => ({ ...line })),
-    machines: MACHINES.map((machine) => ({ ...machine })),
+    machines: MACHINES.map((machine) => ({ ...machine, defaultWeeklyHours: 80, active: true })),
     shiftCalendar: buildShiftCalendar(),
     stockTxs: [],
     orders,

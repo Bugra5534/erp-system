@@ -2,7 +2,7 @@
 //   VITE_USE_MOCK=true  → mock depo (src/data/mockDb.ts → computeCapacityCells, sunucu hesabı taklidi)
 //   VITE_USE_MOCK=false → Laravel: GET /api/machines (v_machine_week_load)
 import { USE_MOCK } from '../config'
-import { MOCK_WEEKS, computeCapacityCells, mockDb } from '../data/mockDb'
+import { computeCapacityCells, mockDb, mockWeek } from '../data/mockDb'
 import type {
   CapacityCell,
   CapacityOverview,
@@ -45,13 +45,25 @@ export async function listCapacityCells(period: CapacityPeriod = {}): Promise<Ca
   return mapMachineWeekLoad(data).filter((cell) => overlapsPeriod(cell, period))
 }
 
-/** Tanımlı makineler (üretim formu ve filtreler). API'de makine-hafta yükü satırlarından türetilir. */
+/** Tanımlı makineler (filtreler). API'de makine-hafta yükü satırlarından türetilir. */
 export async function listMachines(): Promise<MachineOption[]> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
     return mockDb.get().machines.map(({ machineCode, name }) => ({ machineCode, name }))
   }
   return machinesOf(await listCapacityCells())
+}
+
+/** Yeni kayıtta seçilebilen makineler: pasif makineler çıkarılır (üretim kaydı formu). */
+export async function listActiveMachines(): Promise<MachineOption[]> {
+  if (USE_MOCK) {
+    await delay(MOCK_LATENCY_MS)
+    return mockDb
+      .get()
+      .machines.filter((machine) => machine.active !== false)
+      .map(({ machineCode, name }) => ({ machineCode, name }))
+  }
+  return listMachines()
 }
 
 /** Hücrelerdeki makineler (ısı haritası satırları), koda göre sıralı. */
@@ -75,9 +87,9 @@ export function weeksOf(cells: readonly CapacityCell[]): CapacityWeek[] {
   }
   if (USE_MOCK) {
     for (const week of byWeek.values()) {
-      const mock = MOCK_WEEKS.find((w) => w.week === week.week)
-      week.start ??= mock?.start
-      week.end ??= mock?.end
+      const mock = mockWeek(week.week)
+      week.start ??= mock.start
+      week.end ??= mock.end
     }
   }
   return [...byWeek.values()].sort((a, b) => a.week - b.week)

@@ -264,7 +264,8 @@ export function StockTxNewPage({ route }: { route: AppRoute }) {
   }
 
   const today = todayIso()
-  const itemOptions = (items.data ?? []).map((item) => ({
+  // Pasif kalemler yeni işlemde seçilemez (Ana Veri — Kalemler); seçili kalem listede kalır.
+  const itemOptions = (items.data ?? []).filter((item) => item.active !== false || item.itemCode === draft.itemCode).map((item) => ({
     value: item.itemCode,
     label: `${item.itemCode} ${item.name}`,
     code: item.itemCode,

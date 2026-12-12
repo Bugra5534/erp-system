@@ -1,4 +1,4 @@
-import { ROLES, type Role } from '../types/erp'
+import { ALERT_TYPE_ORDER, ROLES, type AlertType, type Role } from '../types/erp'
 
 export function isRole(value: unknown): value is Role {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
@@ -21,3 +21,24 @@ export const SHIFT_ONLY: readonly Role[] = ['vardiya_amiri']
 export const DASHBOARD_STOCK_ROLES: readonly Role[] = STOCK_VIEW_ROLES
 export const DASHBOARD_CAPACITY_ROLES: readonly Role[] = CAPACITY_VIEW_ROLES
 export const DASHBOARD_KPI_ROLES: readonly Role[] = OFFICE_ROLES
+
+/** Ana veri (kalem, makine, vardiya takvimi): V, E, D (spec §1.3). */
+export const MASTER_DATA_ROLES: readonly Role[] = OFFICE_ROLES
+
+/**
+ * Uyarı görüntüleme kapsamı (spec §1.3, §3.12 [Karar]): Planlamacı ve Yönetici tümü; Depo Sorumlusu
+ * düşük stok; Vardiya Amiri kapasite ve kendi makine paneli kapsamındaki kalite uyarıları.
+ */
+export const ALERT_TYPES_BY_ROLE: Record<Role, readonly AlertType[]> = {
+  planlamaci: ALERT_TYPE_ORDER,
+  yonetici: ALERT_TYPE_ORDER,
+  depo_sorumlusu: ['dusuk_stok'],
+  vardiya_amiri: ['kapasite', 'kalite'],
+}
+
+/** Uyarıyı "görüldü" işaretleyebilen roller (spec §1.3). */
+export const ALERT_ACK_ROLES: readonly Role[] = OFFICE_ROLES
+
+export function alertTypesFor(role: Role): readonly AlertType[] {
+  return ALERT_TYPES_BY_ROLE[role]
+}

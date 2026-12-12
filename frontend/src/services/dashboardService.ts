@@ -6,7 +6,7 @@
 //                          yoksa (404/405) hazır uçlardan (stock, machines, kpi/oee, alerts, orders) derlenir.
 // Bölümler rol kapsamına göre döner (spec §1.3, §6 madde 14): sunucu süzse de istemci ayrıca süzer.
 import { USE_MOCK } from '../config'
-import { MOCK_WEEKS, computeCapacityCells, mockDb } from '../data/mockDb'
+import { computeCapacityCells, mockDb, mockWeeksOf } from '../data/mockDb'
 import {
   DASHBOARD_CAPACITY_ROLES,
   DASHBOARD_KPI_ROLES,
@@ -67,7 +67,7 @@ function mockDashboard(period: KpiPeriod, role: Role): DashboardResponse {
   }
 
   if (hasRole(role, DASHBOARD_KPI_ROLES)) {
-    response.kpis = computeKpiOverview(state, period, MOCK_WEEKS, now).cards
+    response.kpis = computeKpiOverview(state, period, mockWeeksOf(state), now).cards
     response.qualityFlaggedOrders = computeQualityFlaggedOrders(state, period)
   }
 

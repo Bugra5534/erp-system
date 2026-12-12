@@ -16,6 +16,11 @@ import {
   type Alert,
   type AlertLevel,
   type AlertType,
+  type BomLine,
+  type ItemInput,
+  type Machine,
+  type MachineInput,
+  type ShiftCalendar,
   type CapacityCell,
   type CapacityStatus,
   type DashboardResponse,
@@ -61,6 +66,7 @@ import {
   computeScrapRatePct,
   computeUtilizationPct,
   directionOf,
+  lowStockAlertMessage,
   roundTo,
   scrapRateKpi,
   stockStatusOf,
@@ -243,12 +249,31 @@ export const STOCK_TX_KIND_TO_API: Record<StockTxKind, string> = {
 
 export const ALERT_TYPE_FROM_API: Record<string, AlertType> = {
   LOW_STOCK: 'dusuk_stok',
+  REORDER: 'dusuk_stok',
+  REORDER_POINT: 'dusuk_stok',
+  ROP: 'dusuk_stok',
+  STOCK: 'dusuk_stok',
   CAPACITY: 'kapasite',
+  OVERLOAD: 'kapasite',
+  LOAD: 'kapasite',
   QUALITY: 'kalite',
+  SCRAP: 'kalite',
 }
 export const ALERT_LEVEL_FROM_API: Record<string, AlertLevel> = {
   WARNING: 'uyari',
+  WARN: 'uyari',
+  LOW: 'uyari',
+  MEDIUM: 'uyari',
   CRITICAL: 'kritik',
+  HIGH: 'kritik',
+}
+/** v_open_alerts.status: NEW → görülmemiş, SEEN → görüldü. */
+export const ALERT_STATUS_FROM_API: Record<string, boolean> = {
+  NEW: false,
+  OPEN: false,
+  UNSEEN: false,
+  SEEN: true,
+  ACKNOWLEDGED: true,
 }
 
 export function mapItemType(value: unknown): ItemType | undefined {
@@ -290,6 +315,116 @@ export function mapItem(raw: unknown): Item {
     unitCost: toNullableNumber(pick(row, 'unitCost', 'unitValue')) ?? undefined,
     orderCost: toNullableNumber(pick(row, 'orderCost')) ?? undefined,
     holdingCostPerYear: toNullableNumber(pick(row, 'holdingCost', 'holdingCostPerYear')) ?? undefined,
+    active: mapActive(row),
+  }
+}
+
+/** `is_active` / `active` (0/1, bool) veya `status` (ACTIVE / PASSIVE / INACTIVE). Bilinmiyorsa aktif. */
+function mapActive(row: RawRow): boolean {
+  const flag = pick(row, 'isActive', 'active')
+  if (flag !== null) return toBoolean(flag)
+  const status = toNullableString(pick(row, 'status', 'recordStatus'))?.toUpperCase()
+  if (status === 'PASSIVE' || status === 'INACTIVE' || status === 'PASIF') return false
+  return true
+}
+
+/** Kalemin bağlantı sayıları (sunucu gönderirse): `tx_count`, `order_count`, `in_use` … */
+export function mapItemUsageHints(raw: unknown): {
+  txCount: number | null
+  orderCount: number | null
+  usedInBomCount: number | null
+  inUse: boolean | null
+} {
+  const row = normalizeRow(raw)
+  const inUse = pick(row, 'inUse', 'hasMovements', 'hasTransactions', 'isUsed')
+  return {
+    txCount: toNullableNumber(pick(row, 'txCount', 'transactionCount', 'movementCount')),
+    orderCount: toNullableNumber(pick(row, 'orderCount')),
+    usedInBomCount: toNullableNumber(pick(row, 'usedInBomCount', 'bomUsageCount')),
+    inUse: inUse === null ? null : toBoolean(inUse),
+  }
+}
+
+/** `GET /api/bom` satırı → BomLine (ürün/malzeme kodu veya sayısal id). */
+export function mapBomLine(raw: unknown, itemCodeById: ReadonlyMap<string, string> = new Map()): BomLine {
+  const row = normalizeRow(raw)
+  const product = toNullableString(pick(row, 'productCode', 'productItemCode', 'parentCode', 'productItemId')) ?? ''
+  const material = toNullableString(pick(row, 'materialCode', 'componentCode', 'materialItemCode', 'materialItemId')) ?? ''
+  return {
+    productCode: itemCodeById.get(product) ?? product,
+    materialCode: itemCodeById.get(material) ?? material,
+    qtyPerUnit: toNumber(pick(row, 'qtyPerUnit', 'quantityPerUnit', 'qty', 'quantity')),
+  }
+}
+
+/** Ön yüz isteği → Laravel gövdesi. `rop` gönderilmez; sunucu hesaplar (spec §1.1). */
+export function toApiItemRequest(input: ItemInput) {
+  return {
+    item_code: input.itemCode,
+    item_name: input.name,
+    unit: input.unit,
+    item_type: ITEM_TYPE_TO_API[input.itemType],
+    opening_balance: input.openingBalance,
+    avg_daily_demand: input.avgDailyDemand,
+    demand_std_dev: input.demandStdDev,
+    lead_time_days: input.leadTimeDays,
+    service_level: input.serviceLevel,
+    unit_cost: input.unitCost ?? null,
+    order_cost: input.orderCost ?? null,
+    holding_cost: input.holdingCostPerYear ?? null,
+    is_active: input.active,
+    bom: input.itemType === 'mamul'
+      ? input.bom.map((line) => ({ material_code: line.materialCode, qty_per_unit: line.qtyPerUnit }))
+      : [],
+  }
+}
+
+/** Makine ana verisi satırı → Machine. */
+export function mapMachine(raw: unknown): Machine {
+  const row = normalizeRow(raw)
+  return {
+    machineCode: toNullableString(pick(row, 'machineCode', 'code', 'machine')) ?? '',
+    name: toNullableString(pick(row, 'machineName', 'name')) ?? '',
+    idealCycleTimeMin: toNumber(pick(row, 'idealCycleTimeMin', 'idealCycleMin', 'idealCycleTime')),
+    processTimeHoursPerUnit: toNumber(
+      pick(row, 'processTimeHoursPerUnit', 'processTimeHours', 'plannedProcessHours', 'processHoursPerUnit'),
+    ),
+    defaultWeeklyHours:
+      toNullableNumber(pick(row, 'defaultWeeklyHours', 'defaultPlannedHours', 'weeklyPlannedHours')) ?? undefined,
+    active: mapActive(row),
+  }
+}
+
+export function toApiMachineRequest(input: MachineInput) {
+  return {
+    machine_code: input.machineCode,
+    machine_name: input.name,
+    ideal_cycle_time_min: input.idealCycleTimeMin,
+    process_time_hours_per_unit: input.processTimeHoursPerUnit,
+    default_weekly_hours: input.defaultWeeklyHours,
+    is_active: input.active,
+  }
+}
+
+/** Vardiya takvimi satırı → ShiftCalendar. */
+export function mapShiftCalendar(raw: unknown): ShiftCalendar {
+  const row = normalizeRow(raw)
+  return {
+    machineCode: toNullableString(pick(row, 'machineCode', 'machine', 'code')) ?? '',
+    week: toNumber(pick(row, 'week', 'weekNo', 'weekNumber', 'isoWeek')),
+    plannedHours: toNumber(pick(row, 'plannedHours', 'plannedHrs', 'plannedTimeHours')),
+    plannedDowntimeHours: toNumber(
+      pick(row, 'plannedDowntimeHours', 'plannedDowntime', 'downtimeHours', 'plannedDowntimeHrs'),
+    ),
+  }
+}
+
+export function toApiShiftCalendarRequest(entry: ShiftCalendar) {
+  return {
+    machine_code: entry.machineCode,
+    week: entry.week,
+    planned_hours: entry.plannedHours,
+    planned_downtime_hours: entry.plannedDowntimeHours,
   }
 }
 
@@ -395,21 +530,62 @@ export function mapStockTxRows(rows: readonly unknown[], items: readonly Item[])
   })
 }
 
+/**
+ * `GET /api/alerts` (`v_open_alerts`) satırı → Alert. Bilinen sütunlar:
+ *   `alert_id`, `alert_type` (LOW_STOCK…), `severity` (WARNING/CRITICAL), `status` (NEW/SEEN),
+ *   `item_code`, `item_name`, `unit`, `balance_at_raise`, `rop_at_raise`, `suggested_qty`,
+ *   `machine_code`, `week`, `order_no`, `message`, `raised_at`, `seen_at`, `seen_by`.
+ * Görüldü bilgisi: `status` → `seen`/`is_seen` → `seen_at` doluluğu. Düzey yoksa düşük stokta
+ * oluşma anı bakiyesinden türetilir (bakiye 0 → kritik, spec §4.2). Mesaj yoksa alanlardan üretilir.
+ */
 export function mapAlert(raw: unknown): Alert {
   const row = normalizeRow(raw)
+  const type = fromApiEnum(ALERT_TYPE_FROM_API, pick(row, 'alertType', 'type', 'kind')) ?? 'dusuk_stok'
+  const balanceAtRaise = toNullableNumber(pick(row, 'balanceAtRaise', 'balance', 'currentBalance')) ?? undefined
+  const ropAtRaise = toNullableNumber(pick(row, 'ropAtRaise', 'rop', 'reorderPoint')) ?? undefined
+  const seenAt = toIsoDateTime(pick(row, 'seenAt', 'acknowledgedAt')) ?? undefined
+  const statusText = toNullableString(pick(row, 'status', 'alertStatus'))?.toUpperCase()
+  const statusSeen = statusText !== undefined ? ALERT_STATUS_FROM_API[statusText] : undefined
+  const seenFlag = pick(row, 'seen', 'isSeen')
+  const seen = statusSeen ?? (seenFlag !== null ? toBoolean(seenFlag) : seenAt !== undefined)
+  const level =
+    fromApiEnum(ALERT_LEVEL_FROM_API, pick(row, 'severity', 'level', 'alertLevel')) ??
+    (type === 'dusuk_stok' && balanceAtRaise !== undefined && balanceAtRaise <= 0 ? 'kritik' : 'uyari')
+  const itemCode = toNullableString(pick(row, 'itemCode')) ?? undefined
+  const itemName = toNullableString(pick(row, 'itemName')) ?? undefined
+  const unit = toNullableString(pick(row, 'unit', 'unitName')) ?? undefined
+  const machineCode = toNullableString(pick(row, 'machineCode')) ?? undefined
+  const week = toNullableNumber(pick(row, 'week', 'weekNo')) ?? undefined
+  const orderId = toNullableString(pick(row, 'orderNo', 'orderId', 'productionOrderNo')) ?? undefined
+
+  let message = toNullableString(pick(row, 'message', 'alertMessage', 'description')) ?? ''
+  if (!message && type === 'dusuk_stok' && itemCode && balanceAtRaise !== undefined && ropAtRaise !== undefined) {
+    message = lowStockAlertMessage({ itemCode, name: itemName ?? '', unit: unit ?? '', balance: balanceAtRaise, rop: ropAtRaise })
+  } else if (!message && type === 'kapasite' && machineCode) {
+    message = `${machineCode}${week !== undefined ? ` ${week}. hafta` : ''} kapasite yükü eşiği aştı.`
+  } else if (!message && orderId) {
+    message = `${orderId} fire oranı eşiği aştı.`
+  }
+
   return {
-    id: toNullableString(pick(row, 'id', 'alertId')) ?? '',
-    type: fromApiEnum(ALERT_TYPE_FROM_API, pick(row, 'type', 'alertType')) ?? 'dusuk_stok',
-    level: fromApiEnum(ALERT_LEVEL_FROM_API, pick(row, 'level', 'severity')) ?? 'uyari',
-    itemCode: toNullableString(pick(row, 'itemCode')) ?? undefined,
-    machineCode: toNullableString(pick(row, 'machineCode')) ?? undefined,
-    week: toNullableNumber(pick(row, 'week')) ?? undefined,
-    orderId: toNullableString(pick(row, 'orderId', 'orderNo')) ?? undefined,
-    message: toNullableString(pick(row, 'message')) ?? '',
-    createdAt: toIsoDateTime(pick(row, 'createdAt')) ?? '',
-    seen: toBoolean(pick(row, 'seen', 'isSeen')),
-    seenBy: toNullableString(pick(row, 'seenBy')) ?? undefined,
-    seenAt: toIsoDateTime(pick(row, 'seenAt')) ?? undefined,
+    id: toNullableString(pick(row, 'alertId', 'id')) ?? '',
+    type,
+    level,
+    itemCode,
+    machineCode,
+    week,
+    orderId,
+    message,
+    createdAt: toIsoDateTime(pick(row, 'raisedAt', 'createdAt', 'alertAt')) ?? '',
+    seen,
+    seenBy: toNullableString(pick(row, 'seenBy', 'seenByUser', 'acknowledgedBy')) ?? undefined,
+    seenAt,
+    balanceAtRaise,
+    ropAtRaise,
+    suggestedQty: toNullableNumber(pick(row, 'suggestedQty', 'suggestedOrderQty', 'eoq')) ?? undefined,
+    unit,
+    itemName,
+    machineName: toNullableString(pick(row, 'machineName')) ?? undefined,
   }
 }
 

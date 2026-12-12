@@ -162,3 +162,33 @@ export function parseIntegerInput(text: string): number | null {
   if (!INTEGER_INPUT.test(trimmed)) return null
   return Number(trimmed)
 }
+
+/**
+ * Ana veri formlarındaki sayı metni: "1,393" ve "1.393" kabul edilir (binlik ayırıcı yok),
+ * en fazla `maxFractionDigits` ondalık. 0 verilirse yalnızca tam sayı. Geçersizse `null`.
+ */
+export function parseNumberInput(text: string, maxFractionDigits = 2): number | null {
+  const trimmed = text.trim()
+  const pattern =
+    maxFractionDigits > 0 ? new RegExp(`^\\d+(?:[.,]\\d{1,${maxFractionDigits}})?$`) : /^\d+$/
+  if (!pattern.test(trimmed)) return null
+  return Number(trimmed.replace(',', '.'))
+}
+
+/** Kayıtlı sayıyı düzenleme alanına yazar: 7.71 → "7,71"; tanımsız → "". */
+export function toNumberInput(value: number | undefined | null): string {
+  if (value === undefined || value === null || !Number.isFinite(value)) return ''
+  return String(value).replace('.', ',')
+}
+
+/** Hizmet düzeyi: 0.95 → "%95" · 0.975 → "%97,5" */
+export function formatServiceLevel(value: number): string {
+  return `%${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(value * 100)}`
+}
+
+const processTimeFormatter = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 })
+
+/** Planlanmış işlem süresi (saat/adet): en fazla 4 ondalık (0,0257). */
+export function formatProcessTime(value: number): string {
+  return processTimeFormatter.format(value)
+}

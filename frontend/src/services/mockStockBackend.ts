@@ -243,13 +243,28 @@ export function previewStockTx(state: MockDbState, req: MockStockTxRequest, now:
   }
 }
 
+/** Uyarının oluştuğu andaki bakiye, ROP ve önerilen miktar (v_open_alerts: balance_at_raise …). */
+function raiseSnapshot(item: Item, balance: number): Pick<Alert, 'balanceAtRaise' | 'ropAtRaise' | 'suggestedQty' | 'unit'> {
+  return {
+    balanceAtRaise: balance,
+    ropAtRaise: item.rop,
+    suggestedQty: computeEoq({
+      avgDailyDemand: item.avgDailyDemand,
+      unit: item.unit,
+      orderCost: item.orderCost,
+      holdingCostPerYear: item.holdingCostPerYear,
+    }),
+    unit: item.unit,
+  }
+}
+
 /**
  * Eşik geçişi başına tek düşük stok uyarısı (spec §4.2, R3):
  * - bakiye ROP üstünden ROP'a/altına inince yeni uyarı (bakiye 0 ise kritik)
  * - açık geçiş sürerken bakiye 0'a inerse aynı uyarı kritik düzeye yükseltilir (yeni uyarı yok)
  * - bakiye ROP üstüne çıkınca geçiş kapanır; uyarı listede kalır
  */
-function updateLowStockAlert(
+export function updateLowStockAlert(
   state: MockDbState,
   item: Item,
   newBalance: number,
@@ -270,6 +285,7 @@ function updateLowStockAlert(
       message,
       createdAt: at,
       seen: false,
+      ...raiseSnapshot(item, newBalance),
     }
     state.alerts.push(alert)
     state.lowStockAlertByItem[item.itemCode] = alert.id
@@ -278,6 +294,7 @@ function updateLowStockAlert(
   if (newBalance <= 0 && open.level === 'uyari') {
     open.level = 'kritik'
     open.message = message
+    Object.assign(open, raiseSnapshot(item, newBalance))
     open.seen = false
     open.seenBy = undefined
     open.seenAt = undefined

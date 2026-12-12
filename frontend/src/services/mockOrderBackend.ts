@@ -3,7 +3,7 @@
 //   doğrulama (Kural V, R8) → V/M/C değerlendirmesi → kayıt + durum geçişi → kapasite uyarısı
 //   → BEKLEMEDE siparişlerin yeniden kontrolü.
 // mockDb.update() içinde çağrılır; hata fırlatılırsa hiçbir değişiklik kaydedilmez.
-import { LOAD_EXCLUDED, MOCK_WEEKS, SYSTEM_ACTOR, type MockDbState } from '../data/mockDb'
+import { LOAD_EXCLUDED, SYSTEM_ACTOR, mockWeek, type MockDbState } from '../data/mockDb'
 import {
   DECIDABLE_STATUSES,
   DECISION_RESULT_STATUS,
@@ -52,7 +52,7 @@ function nextAlertId(state: MockDbState): string {
 }
 
 function weekOf(week: number) {
-  return MOCK_WEEKS.find((w) => w.week === week)
+  return mockWeek(week)
 }
 
 function findOrder(state: MockDbState, orderId: string): Order {
@@ -158,6 +158,7 @@ function validateRequest(state: MockDbState, req: OrderRequest, now: string): vo
   if (!req.productCode) errors.productCode = 'Mamul ürünü seçin.'
   else if (!product) errors.productCode = 'Tanımlı olmayan ürün. Listeden bir mamul seçin.'
   else if (product.itemType !== 'mamul') errors.productCode = `${product.itemCode} bir malzeme; siparişe yalnızca mamul ürün girilir.`
+  else if (product.active === false) errors.productCode = `${product.itemCode} pasif; siparişe yalnızca aktif ürün girilir.`
 
   if (!Number.isFinite(req.qty) || req.qty <= 0) errors.qty = "Miktar 0'dan büyük olmalı."
   else if (!Number.isInteger(req.qty)) errors.qty = 'Miktar tam sayı olmalı.'
@@ -165,8 +166,11 @@ function validateRequest(state: MockDbState, req: OrderRequest, now: string): vo
   if (!req.dueDate) errors.dueDate = 'Teslim tarihini girin.'
   else if (req.dueDate < today) errors.dueDate = 'Teslim tarihi geçmişte olamaz.'
 
-  if (!state.machines.some((m) => m.machineCode === req.machineCode)) {
+  const machine = state.machines.find((m) => m.machineCode === req.machineCode)
+  if (!machine) {
     errors.machineCode = 'Tanımlı olmayan makine. Listeden bir makine seçin.'
+  } else if (machine.active === false) {
+    errors.machineCode = `${machine.machineCode} pasif; aktif bir makine seçin.`
   }
 
   const week = weekOf(req.week)
@@ -189,7 +193,7 @@ export function previewOrder(state: MockDbState, req: OrderRequest, now: string)
 
 // ---- Kapasite uyarısı (spec §4.2: eşik geçişi başına tek uyarı) ----
 
-function updateCapacityAlert(state: MockDbState, machineCode: string, week: number, at: string): void {
+export function updateCapacityAlert(state: MockDbState, machineCode: string, week: number, at: string): void {
   const cap = capacityCheck(state, machineCode, week, 0)
   if (!cap || cap.status === 'hesaplanamaz' || cap.status === 'normal' || cap.newLoadPct === 'hesaplanamaz') return
   const level: Alert['level'] = cap.status === 'asiri_yuk' ? 'kritik' : 'uyari'

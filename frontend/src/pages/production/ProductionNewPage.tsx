@@ -9,7 +9,7 @@ import { useSessionDraft } from '../../hooks/useSessionDraft'
 import { cn } from '../../lib/cn'
 import type { AppRoute } from '../../navigation/routes'
 import { ApiRequestError, errorMessage } from '../../services/apiClient'
-import { listMachines } from '../../services/capacityService'
+import { listActiveMachines } from '../../services/capacityService'
 import { listProductionOrders, previewScrap, recordProduction } from '../../services/productionService'
 import { ORDER_STATUS_LABELS } from '../../types/erp'
 import type {
@@ -189,7 +189,7 @@ export function ProductionNewPage({ route }: { route: AppRoute }) {
     if (result) resultRef.current?.focus()
   }, [result])
 
-  const machines = useAsyncData(`makineler:${revision}`, listMachines)
+  const machines = useAsyncData(`aktif-makineler:${revision}`, listActiveMachines)
   const orders = useAsyncData(`uretim-siparisleri:${revision}`, listProductionOrders)
 
   const machineCodes = machines.data?.map((m) => m.machineCode)

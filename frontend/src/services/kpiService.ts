@@ -5,7 +5,7 @@
 //                          Uç nokta henüz yoksa (404/405) hazır GET /api/oee (v_oee_components)
 //                          kullanılır; stok devir hızı ve zamanında teslim o durumda "Hesaplanamaz".
 import { USE_MOCK } from '../config'
-import { MOCK_WEEKS, mockDb } from '../data/mockDb'
+import { mockDb, mockWeeksOf } from '../data/mockDb'
 import type { KpiOverview } from '../types/erp'
 import { apiGet, apiGetList, isMissingEndpoint } from './apiClient'
 import { mapKpiResponse, mapOeeResponse } from './mappers'
@@ -23,7 +23,7 @@ export type { KpiPeriod }
 export async function getKpiOverview(period: KpiPeriod): Promise<KpiOverview> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    return computeKpiOverview(mockDb.get(), period, MOCK_WEEKS, new Date().toISOString())
+    return computeKpiOverview(mockDb.get(), period, mockWeeksOf(mockDb.get()), new Date().toISOString())
   }
   const query = { from: period.from, to: period.to }
   try {

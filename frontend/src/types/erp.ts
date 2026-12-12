@@ -32,7 +32,7 @@ export interface LoginRequest {
 export type ItemType = 'malzeme' | 'mamul'
 
 export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
-  malzeme: 'Malzeme',
+  malzeme: 'Hammadde',
   mamul: 'Mamul',
 }
 
@@ -51,6 +51,8 @@ export interface Item {
   unitCost?: number // birim değer (TL), stok devir hızı için
   orderCost?: number // S: sipariş başına maliyet (TL)
   holdingCostPerYear?: number // H: birim başına yıllık elde tutma maliyeti (TL)
+  /** false: pasif kalem; yeni stok işlemi ve siparişte seçilemez (API: silme kuralları, spec §6.11). */
+  active?: boolean
 }
 
 export interface BomLine {
@@ -65,6 +67,10 @@ export interface Machine {
   name: string
   idealCycleTimeMin: number // dk/adet
   processTimeHoursPerUnit: number // saat/adet (API: ürün bazlı olabilir)
+  /** Yeni vardiya takvimi kayıtlarında önerilen planlı saat (ör. 5 gün × 2 vardiya × 8 saat = 80). */
+  defaultWeeklyHours?: number
+  /** false: pasif makine; yeni sipariş ve üretim kaydında seçilemez. */
+  active?: boolean
 }
 
 export interface ShiftCalendar {
@@ -72,6 +78,113 @@ export interface ShiftCalendar {
   week: number // API: hafta biçimi
   plannedHours: number
   plannedDowntimeHours: number
+}
+
+// ---- Ana veri yönetimi (spec §3.15–§3.17) ----
+
+/** Kalemin başka kayıtlarla bağlantısı: varsa kritik alanlar kilitlenir ve kalem silinemez. */
+export interface ItemUsage {
+  txCount: number
+  orderCount: number
+  /** Bu kalemi bileşen olarak kullanan mamul sayısı. */
+  usedInBomCount: number
+}
+
+/** Kalemler ekranı satırı: ana veri + sunucunun hesapladığı EOQ + bağlantılar + ürün ağacı. */
+export interface ItemMasterRow extends Item {
+  active: boolean
+  itemType: ItemType
+  eoq?: number
+  usage: ItemUsage
+  /** true: stok hareketi, sipariş veya ürün ağacı bağlantısı var. */
+  inUse: boolean
+  /** Mamul ise bileşenleri (tek seviyeli ürün ağacı, Kural M). */
+  bom: BomLine[]
+}
+
+export interface BomComponentInput {
+  materialCode: string
+  qtyPerUnit: number
+}
+
+/** Kalem oluşturma/güncelleme isteği. `rop` gönderilmez; sunucuda hesaplanır. */
+export interface ItemInput {
+  itemCode: string
+  name: string
+  unit: string
+  itemType: ItemType
+  openingBalance: number
+  avgDailyDemand: number
+  demandStdDev: number
+  leadTimeDays: number
+  serviceLevel: number
+  unitCost?: number
+  orderCost?: number
+  holdingCostPerYear?: number
+  active: boolean
+  /** Yalnızca mamullerde; malzemelerde boş gönderilir. */
+  bom: BomComponentInput[]
+}
+
+/** Kaydetmeden önceki ROP / EOQ önizlemesi (kesin değer kayıtta sunucudan gelir). */
+export interface ItemRopPreview {
+  rop: number
+  z: number
+  eoq?: number
+}
+
+export interface MachineUsage {
+  orderCount: number
+  /** İptal edilmemiş ve teslim edilmemiş siparişler. */
+  openOrderCount: number
+  productionRecordCount: number
+  calendarEntryCount: number
+  /** Bu makinede sipariş verilmiş ürün kodları. */
+  productCodes: string[]
+}
+
+export interface MachineMasterRow extends Machine {
+  active: boolean
+  defaultWeeklyHours: number
+  usage: MachineUsage
+  /** true: sipariş veya üretim kaydı var; kod değiştirilemez ve makine silinemez. */
+  inUse: boolean
+}
+
+export interface MachineInput {
+  machineCode: string
+  name: string
+  idealCycleTimeMin: number
+  processTimeHoursPerUnit: number
+  defaultWeeklyHours: number
+  active: boolean
+}
+
+/** Vardiya Takvimi satırı: kayıt + kullanılabilir saat + güncel yük (sunucudan). */
+export interface ShiftCalendarRow extends ShiftCalendar {
+  machineName?: string
+  weekStart?: string
+  weekEnd?: string
+  availableHours: number
+  requiredHours: number
+  loadPct: KpiValue
+  status: CapacityStatus | 'hesaplanamaz'
+  /** Bu makine-haftada kapasite tüketen sipariş sayısı; varsa kayıt silinemez. */
+  orderCount: number
+}
+
+/** Yeni takvim kaydı: `machineCode` boşsa tüm aktif makinelere eklenir (varsayılan saatleriyle). */
+export interface ShiftCalendarCreateInput {
+  machineCode: string | null
+  week: number
+  plannedHours: number | null
+  plannedDowntimeHours: number
+}
+
+export interface ShiftLoadPreview {
+  availableHours: number
+  loadPct: KpiValue
+  status: CapacityStatus | 'hesaplanamaz'
 }
 
 // ---- Stok ----
@@ -647,7 +760,27 @@ export interface Alert {
   seen: boolean
   seenBy?: string
   seenAt?: string
+  // Ön yüz ekleri (v_open_alerts'te varsa doldurulur):
+  /** Uyarı oluştuğu andaki bakiye ve ROP (düşük stok). */
+  balanceAtRaise?: number
+  ropAtRaise?: number
+  /** Önerilen sipariş miktarı (EOQ, R15). */
+  suggestedQty?: number
+  unit?: string
+  itemName?: string
+  machineName?: string
 }
+
+/** Uyarı durumu filtresi (spec §3.12 sekmeleri: Aktif = görülmemiş, Görüldü). */
+export type AlertSeenFilter = 'gorulmemis' | 'goruldu' | 'tumu'
+
+export const ALERT_SEEN_FILTER_LABELS: Record<AlertSeenFilter, string> = {
+  gorulmemis: 'Görülmemiş',
+  goruldu: 'Görüldü',
+  tumu: 'Tümü',
+}
+
+export const ALERT_TYPE_ORDER: readonly AlertType[] = ['dusuk_stok', 'kapasite', 'kalite']
 
 // ---- Pano ----
 /** Kalite işareti çıkan sipariş + panoda gösterilen fire özeti (Kural Q, spec §3.2). */

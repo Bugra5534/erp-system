@@ -10,8 +10,12 @@ import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { UnauthorizedPage } from './pages/UnauthorizedPage'
+import { AlertsPage } from './pages/alerts/AlertsPage'
 import { CapacityPage } from './pages/capacity/CapacityPage'
 import { KpiPage } from './pages/kpi/KpiPage'
+import { ItemsPage } from './pages/master-data/ItemsPage'
+import { MachinesPage } from './pages/master-data/MachinesPage'
+import { ShiftCalendarPage } from './pages/master-data/ShiftCalendarPage'
 import { DecisionQueuePage } from './pages/orders/DecisionQueuePage'
 import { OrderDetailPage } from './pages/orders/OrderDetailPage'
 import { OrderNewPage } from './pages/orders/OrderNewPage'
@@ -52,6 +56,14 @@ function pageFor(route: AppRoute) {
       return <ProductionRecordsPage route={route} />
     case '/kpi':
       return <KpiPage route={route} />
+    case '/uyarilar':
+      return <AlertsPage route={route} />
+    case '/ana-veri/kalemler':
+      return <ItemsPage route={route} />
+    case '/ana-veri/makineler':
+      return <MachinesPage route={route} />
+    case '/ana-veri/vardiya-takvimi':
+      return <ShiftCalendarPage route={route} />
     default:
       return <PlaceholderPage route={route} />
   }
