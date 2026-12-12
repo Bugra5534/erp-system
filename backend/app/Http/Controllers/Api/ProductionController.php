@@ -120,18 +120,162 @@ class ProductionController extends Controller
             'data' => $rows[0] ?? null,
         ]);
     }
-    public function productionRecords(Request $request): JsonResponse
+    public function release(Request $request, string $id): JsonResponse
     {
-        $orderId = $request->input('order_id');
-        $where = '';
-        if ($orderId !== null && $orderId !== '' && preg_match('/^\d+$/', (string) $orderId)) {
-            $where = " WHERE order_id = " . (int) $orderId;
+        $note = trim((string) ($request->input('note') ?? $request->input('reason') ?? 'Sipariş üretime verildi.'));
+        $safeNote = str_replace("'", "''", $note);
+
+        $actor = $request->attributes->get('auth_user') ?? [];
+        $actorId = (int) ($actor['user_id'] ?? 1);
+        if ($actorId <= 0) {
+            $actorId = 1;
         }
-        $rows = $this->sql->queryAssoc("SELECT * FROM dbo.production_log{$where} ORDER BY log_id DESC");
+
+        if (preg_match('/^\d+$/', $id)) {
+            $orderRows = $this->sql->queryAssoc("SELECT * FROM dbo.production_order WHERE order_id = " . (int) $id);
+        } else {
+            $safeOrderNo = str_replace("'", "''", trim($id));
+            $orderRows = $this->sql->queryAssoc("SELECT * FROM dbo.production_order WHERE order_no = '{$safeOrderNo}'");
+        }
+
+        if (empty($orderRows)) {
+            return response()->json(['message' => 'Sipariş bulunamadı.'], 404);
+        }
+
+        $order = $orderRows[0];
+        $orderId = (int) $order['order_id'];
+        $currentStatus = strtoupper((string) ($order['status_code'] ?? ''));
+
+        if (in_array($currentStatus, ['RELEASED', 'IN_PRODUCTION', 'COMPLETED', 'DELIVERED'], true)) {
+            return response()->json([
+                'status' => $currentStatus,
+                'message' => 'Sipariş zaten üretime verilmiş.',
+                'data' => $order,
+            ]);
+        }
+
+        if (in_array($currentStatus, ['CANCELLED', 'REJECTED'], true)) {
+            return response()->json(['message' => 'İptal edilmiş veya reddedilmiş sipariş üretime verilemez.'], 422);
+        }
+
+        $productItemId = (int) ($order['product_item_id'] ?? 0);
+        $orderQty = (float) ($order['quantity'] ?? 0);
+        $txDate = date('Y-m-d');
+
+        $bomRows = $this->sql->queryAssoc(
+            "SELECT material_item_id, qty_per_unit FROM dbo.bom WHERE product_item_id = {$productItemId}"
+        );
+
+        $issuedItems = [];
+        foreach ($bomRows as $bom) {
+            $matId = (int) ($bom['material_item_id'] ?? 0);
+            $perUnit = (float) ($bom['qty_per_unit'] ?? 0);
+            $reqQty = round($orderQty * $perUnit, 2);
+
+            if ($matId <= 0 || $reqQty <= 0) {
+                continue;
+            }
+
+            $execSql = "SET NOCOUNT ON; DECLARE @new_bal DECIMAL(14,2), @alert BIT = 0, @tx_id INT = NULL; "
+                . "EXEC dbo.sp_post_stock_transaction "
+                . "@item_id = {$matId}, "
+                . "@tx_kind = 'ISSUE', "
+                . "@quantity = {$reqQty}, "
+                . "@tx_date = '{$txDate}', "
+                . "@user_id = {$actorId}, "
+                . "@order_id = {$orderId}, "
+                . "@reversal_of_tx_id = NULL, "
+                . "@note = N'{$safeNote}', "
+                . "@new_balance = @new_bal OUTPUT, "
+                . "@alert_raised = @alert OUTPUT, "
+                . "@new_tx_id = @tx_id OUTPUT; "
+                . "SELECT @new_bal AS new_balance, @alert AS alert_raised, @tx_id AS new_tx_id;";
+
+            $out = $this->sql->query($execSql);
+            if (preg_match('/Msg \d+, Level \d+, State \d+/m', $out)) {
+                return response()->json([
+                    'message' => 'Malzeme stok çıkışı yapılamadı: ' . trim($out),
+                ], 422);
+            }
+
+            $issuedItems[] = [
+                'material_item_id' => $matId,
+                'quantity' => $reqQty,
+            ];
+        }
+
+        $fromSql = $currentStatus !== '' ? "'" . str_replace("'", "''", $currentStatus) . "'" : 'NULL';
+        $updateOut = $this->sql->query(
+            "SET NOCOUNT ON; "
+            . "UPDATE dbo.production_order SET status_code = 'RELEASED' WHERE order_id = {$orderId}; "
+            . "INSERT INTO dbo.order_status_history (order_id, from_status, to_status, changed_by, changed_at, reason) "
+            . "VALUES ({$orderId}, {$fromSql}, 'RELEASED', {$actorId}, GETDATE(), N'{$safeNote}');"
+        );
+        if (preg_match('/Msg \d+, Level \d+, State \d+/m', $updateOut)) {
+            return response()->json([
+                'message' => 'Sipariş durumu güncellenemedi: ' . trim($updateOut),
+            ], 500);
+        }
+
+        $updated = $this->sql->queryAssoc("SELECT * FROM dbo.production_order WHERE order_id = {$orderId}");
 
         return response()->json([
-            'count' => count($rows),
-            'data' => $rows,
+            'status' => 'RELEASED',
+            'issued_items' => $issuedItems,
+            'data' => $updated[0] ?? null,
+        ]);
+    }
+    public function productionRecords(Request $request): JsonResponse
+    {
+        $conditions = [];
+        $orderId = $request->input('order_id');
+        if ($orderId !== null && $orderId !== '' && preg_match('/^\d+$/', (string) $orderId)) {
+            $conditions[] = "pl.order_id = " . (int) $orderId;
+        }
+
+        $machineCode = trim((string) ($request->input('machine_code') ?? $request->input('machineCode') ?? ''));
+        if ($machineCode !== '') {
+            $safeCode = str_replace("'", "''", $machineCode);
+            $conditions[] = "m.machine_code = '{$safeCode}'";
+        }
+
+        $from = trim((string) ($request->input('from') ?? ''));
+        if ($from !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+            $conditions[] = "CAST(pl.log_date AS date) >= '{$from}'";
+        }
+
+        $to = trim((string) ($request->input('to') ?? ''));
+        if ($to !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+            $conditions[] = "CAST(pl.log_date AS date) <= '{$to}'";
+        }
+
+        $where = $conditions ? (" WHERE " . implode(" AND ", $conditions)) : '';
+        $sql = "SELECT pl.*, m.machine_code, m.machine_name FROM dbo.production_log pl LEFT JOIN dbo.machine m ON m.machine_id = pl.machine_id{$where} ORDER BY pl.log_date DESC, pl.log_id DESC";
+        $rows = $this->sql->queryAssoc($sql);
+
+        $mapped = array_map(function (array $r): array {
+            $totalUnits = (float) ($r['total_units'] ?? 0);
+            $goodUnits = (float) ($r['good_units'] ?? 0);
+            $scrapUnits = max(0.0, $totalUnits - $goodUnits);
+
+            return array_merge($r, [
+                'id' => isset($r['log_id']) ? (string) $r['log_id'] : null,
+                'machineCode' => $r['machine_code'] ?? null,
+                'date' => isset($r['log_date']) ? substr((string) $r['log_date'], 0, 10) : null,
+                'runTimeMin' => (float) ($r['run_minutes'] ?? 0),
+                'downtimeMin' => isset($r['unplanned_downtime_minutes']) ? (float) $r['unplanned_downtime_minutes'] : null,
+                'totalUnits' => $totalUnits,
+                'goodUnits' => $goodUnits,
+                'scrapUnits' => $scrapUnits,
+                'orderId' => isset($r['order_id']) && $r['order_id'] !== null ? (string) $r['order_id'] : null,
+                'createdBy' => isset($r['logged_by']) && $r['logged_by'] !== null ? (string) $r['logged_by'] : '',
+                'createdAt' => $r['created_at'] ?? null,
+            ]);
+        }, $rows);
+
+        return response()->json([
+            'count' => count($mapped),
+            'data' => $mapped,
         ]);
     }
 

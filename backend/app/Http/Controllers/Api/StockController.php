@@ -79,16 +79,58 @@ class StockController extends Controller
 
     public function transactions(Request $request): JsonResponse
     {
+        $conditions = [];
+
         $orderId = $request->input('order_id');
-        $where = '';
         if ($orderId !== null && $orderId !== '' && preg_match('/^\d+$/', (string) $orderId)) {
-            $where = " WHERE order_id = " . (int) $orderId;
+            $conditions[] = "order_id = " . (int) $orderId;
         }
+
+        $q = trim((string) ($request->input('q') ?? ''));
+        if ($q !== '') {
+            $safeQ = str_replace("'", "''", $q);
+            $conditions[] = "item_code LIKE '%{$safeQ}%'";
+        }
+
+        $kind = strtoupper(trim((string) ($request->input('kind') ?? '')));
+        if ($kind !== '') {
+            $safeKind = str_replace("'", "''", $kind);
+            $conditions[] = "UPPER(tx_kind) = '{$safeKind}'";
+        }
+
+        $from = trim((string) ($request->input('from') ?? ''));
+        if ($from !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+            $conditions[] = "CAST(tx_date AS date) >= '{$from}'";
+        }
+
+        $to = trim((string) ($request->input('to') ?? ''));
+        if ($to !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+            $conditions[] = "CAST(tx_date AS date) <= '{$to}'";
+        }
+
+        $where = $conditions ? (" WHERE " . implode(" AND ", $conditions)) : '';
         $rows = $this->db->queryAssoc("SELECT * FROM dbo.v_stock_tx{$where} ORDER BY tx_id DESC");
 
+        $mapped = array_map(function (array $r): array {
+            $txId = isset($r['tx_id']) ? (string) $r['tx_id'] : '';
+            $qty = isset($r['quantity']) ? (float) $r['quantity'] : 0.0;
+            $txDate = isset($r['tx_date']) ? substr((string) $r['tx_date'], 0, 10) : '';
+
+            return array_merge($r, [
+                'id' => $txId,
+                'txId' => $txId,
+                'itemCode' => $r['item_code'] ?? '',
+                'qty' => $qty,
+                'kind' => $r['tx_kind'] ?? '',
+                'date' => $txDate,
+                'orderId' => isset($r['order_id']) && $r['order_id'] !== null && $r['order_id'] !== '' ? (string) $r['order_id'] : null,
+                'createdAt' => $r['created_at'] ?? ($txDate !== '' ? $txDate . 'T00:00:00' : ''),
+            ]);
+        }, $rows);
+
         return response()->json([
-            'count' => count($rows),
-            'data' => $rows,
+            'count' => count($mapped),
+            'data' => $mapped,
         ]);
     }
 }

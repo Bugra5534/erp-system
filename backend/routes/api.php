@@ -10,11 +10,18 @@ Route::post('/login', [AuthController::class, 'login']);
 
 Route::middleware('auth.bearer')->group(function (): void {
     Route::get('/me', [AuthController::class, 'me']);
+    Route::get('/users', [AuthController::class, 'users']);
+    Route::get('/settings/parameters', [AuthController::class, 'getParameters']);
+    Route::put('/settings/parameters', [AuthController::class, 'updateParameters']);
+    Route::get('/audit-logs', [AuthController::class, 'auditLogs']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::post('/production-orders/{id}/decision', [ProductionController::class, 'decision'])
         ->whereNumber('id')
         ->middleware('role:MANAGER,ADMIN');
+
+    Route::post('/production-orders/{id}/release', [ProductionController::class, 'release'])
+        ->middleware('role:MANAGER,ADMIN,PLANNER,SUPERVISOR');
 });
 
 Route::get('/items', [ItemController::class, 'index']);
