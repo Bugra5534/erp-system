@@ -145,7 +145,8 @@ export const APP_ROUTES: readonly AppRoute[] = [
   {
     path: '/siparisler/yeni',
     title: 'Yeni Sipariş',
-    description: 'Yeni sipariş girin; malzeme ve kapasite kontrolleri kayıt sırasında yapılır.',
+    description:
+      'Yeni sipariş girin; termin (V), malzeme (M) ve kapasite (C) ön kontrolü kaydetmeden önce gösterilir.',
     roles: OFFICE_ROLES,
     icon: FilePlus,
     group: 'siparisler',
@@ -156,7 +157,7 @@ export const APP_ROUTES: readonly AppRoute[] = [
     path: '/siparisler/karar',
     title: 'Karar Bekleyenler',
     description:
-      'Malzeme veya kapasite kontrolünü geçemeyen siparişler için onay, taşıma, bekletme veya ret kararı verin.',
+      'Termin, malzeme veya kapasite kontrolünü geçemeyen siparişler için onay, bekletme veya iptal kararı verin.',
     roles: MANAGER_ONLY,
     icon: Gavel,
     group: 'siparisler',
@@ -166,7 +167,7 @@ export const APP_ROUTES: readonly AppRoute[] = [
   {
     path: '/siparisler/:id',
     title: 'Sipariş Detayı',
-    description: 'Sipariş alanları, işaretleri ve durum geçiş kaydı.',
+    description: 'Sipariş alanları, bayrakları, durum geçiş kaydı ve bağlı üretim/stok kayıtları.',
     roles: OFFICE_ROLES,
     icon: FileText,
     group: 'siparisler',

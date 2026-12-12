@@ -2,7 +2,7 @@
 //   VITE_USE_MOCK=true  → mock sunucu (src/services/mockProductionBackend.ts + src/data/mockDb.ts).
 //                          Kayıt mockDb.update() ile atomik yazılır; revizyon artar ve ErpDataContext
 //                          üzerinden üretim, sipariş (Kalite İşareti), uyarı ve kapasite ekranları yenilenir.
-//   VITE_USE_MOCK=false → Laravel: GET/POST /api/production-records, GET /api/orders?status=IN_PRODUCTION
+//   VITE_USE_MOCK=false → Laravel: GET/POST /api/production-records, GET /api/production-orders (durum istemcide süzülür)
 // Uç nokta adları API sözleşmesinde kesinleşecek (spec §6 madde 1).
 import { USE_MOCK } from '../config'
 import { mockDb } from '../data/mockDb'
@@ -18,13 +18,12 @@ import { apiGetList, apiPost } from './apiClient'
 import { bumpRevision } from './dataRevision'
 import { DEFAULT_THRESHOLDS, computeScrapRatePct, scrapLevelOf } from './domainRules'
 import {
-  ORDER_STATUS_TO_API,
-  mapOrder,
   mapProductionRecord,
   mapProductionRecordResult,
   toApiProductionRecordRequest,
 } from './mappers'
-import { PRODUCTION_ORDER_STATUS, applyProductionRecord, listProductionRows } from './mockProductionBackend'
+import { PRODUCTION_ORDER_STATUSES, applyProductionRecord, listProductionRows } from './mockProductionBackend'
+import { listOrdersByStatus } from './orderLookup'
 
 const MOCK_LATENCY_MS = 300
 
@@ -55,18 +54,12 @@ export async function listProductionRecords(filter: ProductionRecordFilter = {})
     .sort((a, b) => b.date.localeCompare(a.date) || Date.parse(b.createdAt) - Date.parse(a.createdAt))
 }
 
-/** Üretim kaydına bağlanabilecek Üretimde durumundaki siparişler (Kural Q için, opsiyonel). */
+/**
+ * Üretim kaydına bağlanabilecek siparişler (Kural Q için, opsiyonel): Üretime Verildi ve Üretimde.
+ * Üretime Verildi siparişe ilk kayıt girilince sipariş Üretimde'ye geçer (spec §4.5).
+ */
 export async function listProductionOrders(): Promise<Order[]> {
-  if (USE_MOCK) {
-    await delay(MOCK_LATENCY_MS)
-    return mockDb
-      .get()
-      .orders.filter((order) => order.status === PRODUCTION_ORDER_STATUS)
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-      .map((order) => ({ ...order, flags: { ...order.flags } }))
-  }
-  const { data } = await apiGetList('/orders', { status: ORDER_STATUS_TO_API[PRODUCTION_ORDER_STATUS] })
-  return data.map(mapOrder)
+  return listOrdersByStatus(PRODUCTION_ORDER_STATUSES)
 }
 
 /**

@@ -11,6 +11,7 @@ import type { AppRoute } from '../../navigation/routes'
 import { ApiRequestError, errorMessage } from '../../services/apiClient'
 import { listMachines } from '../../services/capacityService'
 import { listProductionOrders, previewScrap, recordProduction } from '../../services/productionService'
+import { ORDER_STATUS_LABELS } from '../../types/erp'
 import type {
   Order,
   ProductionRecordRequest,
@@ -158,7 +159,7 @@ function scrapFor(draft: ProductionDraft): ScrapPreview | null {
 }
 
 function orderLabel(order: Order): string {
-  return `${order.id} — ${order.productCode} (${formatInteger(order.qty)} adet, termin ${formatDate(order.dueDate)})`
+  return `${order.id} — ${order.productCode} (${formatInteger(order.qty)} adet, termin ${formatDate(order.dueDate)}, ${ORDER_STATUS_LABELS[order.status]})`
 }
 
 /**
@@ -196,6 +197,7 @@ export function ProductionNewPage({ route }: { route: AppRoute }) {
   const errors: FieldErrors = { ...(submitted ? clientErrors : {}), ...serverErrors }
   const scrap = scrapFor(draft)
   const machineOrders = (orders.data ?? []).filter((order) => order.machineCode === draft.machineCode)
+  const selectedOrder = machineOrders.find((order) => order.id === draft.orderId)
 
   function update(patch: Partial<ProductionDraft>) {
     setDraft((current) => ({ ...current, ...patch }))
@@ -426,10 +428,12 @@ export function ProductionNewPage({ route }: { route: AppRoute }) {
                 error={errors.orderId ?? orders.error ?? undefined}
                 hint={
                   !draft.machineCode
-                    ? 'Önce makineyi seçin; o makinedeki Üretimde siparişler listelenir.'
+                    ? 'Önce makineyi seçin; o makinedeki Üretime Verildi ve Üretimde siparişler listelenir.'
                     : machineOrders.length === 0 && orders.data
-                      ? `${draft.machineCode} makinesinde Üretimde durumunda sipariş yok.`
-                      : 'Seçilirse siparişin fire oranı izlenir; %5 üzeri Kalite İşareti ekler.'
+                      ? `${draft.machineCode} makinesinde Üretime Verildi veya Üretimde durumunda sipariş yok.`
+                      : selectedOrder?.status === 'URETIME_VERILDI'
+                        ? `${selectedOrder.id} Üretime Verildi durumunda; bu ilk üretim kaydıyla sipariş Üretimde olur.`
+                        : 'Seçilirse siparişin fire oranı izlenir; %5 üzeri Kalite İşareti ekler.'
                 }
               >
                 <option value="">
@@ -553,7 +557,7 @@ function ScrapPanel({ scrap }: { scrap: ScrapPreview | null }) {
 // ---- Kayıt sonucu ----
 
 function ProductionResultAlert({ result, ref }: { result: ProductionRecordResult; ref: Ref<HTMLDivElement> }) {
-  const { record, qualityAlert, alertChange, qualityFlagAdded, orderScrapRatePct } = result
+  const { record, qualityAlert, alertChange, qualityFlagAdded, orderScrapRatePct, orderStatusChange } = result
   const showQuality = record.orderId && (qualityFlagAdded || qualityAlert)
   return (
     <div ref={ref} tabIndex={-1} className="flex flex-col gap-3 focus:outline-none">
@@ -573,6 +577,12 @@ function ProductionResultAlert({ result, ref }: { result: ProductionRecordResult
           {record.orderId ? `, sipariş ${record.orderId}` : ''}.
         </span>
       </Alert>
+      {record.orderId && orderStatusChange && (
+        <Alert tone="info" title={`Sipariş ${record.orderId} “${ORDER_STATUS_LABELS[orderStatusChange.to]}” durumuna geçti.`}>
+          Bu, siparişin ilk üretim kaydı: durum {ORDER_STATUS_LABELS[orderStatusChange.from]} →{' '}
+          {ORDER_STATUS_LABELS[orderStatusChange.to]} olarak güncellendi ve durum geçiş kaydına yazıldı.
+        </Alert>
+      )}
       {showQuality && (
         <Alert tone={qualityAlert?.level === 'kritik' ? 'danger' : 'warning'} title={`${record.orderId} için Kalite İşareti`}>
           {qualityFlagAdded ? 'Siparişe Kalite İşareti eklendi' : 'Siparişte Kalite İşareti sürüyor'}

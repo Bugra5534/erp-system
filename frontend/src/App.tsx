@@ -8,11 +8,14 @@ import { APP_ROUTES, type AppRoute } from './navigation/routes'
 import { AppShell } from './components/layout/AppShell'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
-import { OrderDetailPage } from './pages/OrderDetailPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { UnauthorizedPage } from './pages/UnauthorizedPage'
 import { CapacityPage } from './pages/capacity/CapacityPage'
 import { KpiPage } from './pages/kpi/KpiPage'
+import { DecisionQueuePage } from './pages/orders/DecisionQueuePage'
+import { OrderDetailPage } from './pages/orders/OrderDetailPage'
+import { OrderNewPage } from './pages/orders/OrderNewPage'
+import { OrdersListPage } from './pages/orders/OrdersListPage'
 import { ProductionNewPage } from './pages/production/ProductionNewPage'
 import { ProductionRecordsPage } from './pages/production/ProductionRecordsPage'
 import { BelowRopPage } from './pages/stock/BelowRopPage'
@@ -33,6 +36,12 @@ function pageFor(route: AppRoute) {
       return <StockTxNewPage route={route} />
     case '/stok/islemler':
       return <StockLedgerPage route={route} />
+    case '/siparisler':
+      return <OrdersListPage route={route} />
+    case '/siparisler/yeni':
+      return <OrderNewPage route={route} />
+    case '/siparisler/karar':
+      return <DecisionQueuePage route={route} />
     case '/siparisler/:id':
       return <OrderDetailPage route={route} />
     case '/kapasite':

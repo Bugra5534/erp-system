@@ -14,6 +14,7 @@ export {
 } from './SegmentedControl'
 export { Select, type SelectProps } from './Select'
 export { Skeleton, TableSkeleton } from './Skeleton'
+export { Textarea, type TextareaProps } from './Textarea'
 export {
   Table,
   TableBody,

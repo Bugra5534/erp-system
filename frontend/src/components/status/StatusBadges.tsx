@@ -28,6 +28,7 @@ import {
   type AlertLevel,
   type CapacityStatus,
   type OrderFlag,
+  type OrderRuleOutcome,
   type OrderStatus,
   type Role,
   type ScrapLevel,
@@ -36,6 +37,7 @@ import {
 } from '../../types/erp'
 import { formatPercent } from '../../utils/format'
 import { CAPACITY_STATUS_ICONS, SCRAP_LEVEL_ICONS } from './capacity-icons'
+import { ORDER_FLAG_META, RULE_OUTCOME_META } from './order-flags'
 import { ROLE_ICONS } from './role-icons'
 import { STOCK_TX_KIND_ICONS } from './stock-tx-icons'
 
@@ -87,13 +89,6 @@ const ALERT_LEVEL_BADGES: Record<AlertLevel, BadgeSpec> = {
   kritik: { tone: 'rose', icon: CircleAlert },
 }
 
-const ORDER_FLAG_BADGES: Record<OrderFlag, BadgeSpec> = {
-  materialShort: { tone: 'rose', icon: CircleX },
-  capacityWarning: { tone: 'amber', icon: TriangleAlert },
-  overload: { tone: 'rose', icon: CircleAlert },
-  qualityFlag: { tone: 'amber', icon: TriangleAlert },
-}
-
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {
   const { tone, icon } = ORDER_STATUS_BADGES[status]
   return (
@@ -139,11 +134,38 @@ export function AlertLevelBadge({ level }: { level: AlertLevel }) {
   )
 }
 
-export function OrderFlagBadge({ flag }: { flag: OrderFlag }) {
-  const { tone, icon } = ORDER_FLAG_BADGES[flag]
+/**
+ * Sipariş bayrağı (spec §3.7). `full`: "Malzeme Yetersiz" · `compact`: kural kodu + kısa metin
+ * ("M Malzeme"); her iki biçimde açıklama tooltip'te ve ekran okuyucuda verilir.
+ */
+export function OrderFlagBadge({ flag, variant = 'full' }: { flag: OrderFlag; variant?: 'full' | 'compact' }) {
+  const meta = ORDER_FLAG_META[flag]
   return (
-    <Badge tone={tone} icon={icon}>
-      {ORDER_FLAG_LABELS[flag]}
+    <span title={meta.description} className="inline-flex">
+      <Badge tone={meta.tone} icon={meta.icon}>
+        {variant === 'compact' && meta.code ? (
+          <>
+            <span className="font-mono font-semibold" aria-hidden="true">
+              {meta.code}
+            </span>
+            <span aria-hidden="true">{meta.short}</span>
+            <span className="sr-only">{ORDER_FLAG_LABELS[flag]}</span>
+          </>
+        ) : (
+          ORDER_FLAG_LABELS[flag]
+        )}
+        <span className="sr-only">: {meta.description}</span>
+      </Badge>
+    </span>
+  )
+}
+
+/** V/M/C kural sonucu: Geçti · Uyarı · Bayrak · Kayıtta kontrol edilir. */
+export function RuleOutcomeBadge({ outcome }: { outcome: OrderRuleOutcome }) {
+  const meta = RULE_OUTCOME_META[outcome]
+  return (
+    <Badge tone={meta.tone} icon={meta.icon}>
+      {meta.label}
     </Badge>
   )
 }

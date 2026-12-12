@@ -21,6 +21,7 @@ import { getKpiOverview } from './kpiService'
 import { mapAlert, mapDashboardResponse, mapOrder, mapQualityFlaggedOrder } from './mappers'
 import { computeKpiOverview, computeQualityFlaggedOrders, countUnseenAlerts, type KpiPeriod } from './mockKpiBackend'
 import { toStockBalance } from './mockStockBackend'
+import { ORDERS_ENDPOINT } from './orderLookup'
 import { listBelowRop } from './stockService'
 
 const MOCK_LATENCY_MS = 300
@@ -75,7 +76,6 @@ function mockDashboard(period: KpiPeriod, role: Role): DashboardResponse {
 
 /** `/api/dashboard` açılana kadar hazır uçlardan derlenen pano yanıtı. */
 async function composeDashboard(period: KpiPeriod, role: Role): Promise<DashboardResponse> {
-  const query = { from: period.from, to: period.to }
   const needsStock = hasRole(role, DASHBOARD_STOCK_ROLES)
   const needsCapacity = hasRole(role, DASHBOARD_CAPACITY_ROLES)
   const needsKpis = hasRole(role, DASHBOARD_KPI_ROLES)
@@ -86,7 +86,7 @@ async function composeDashboard(period: KpiPeriod, role: Role): Promise<Dashboar
     needsKpis ? getKpiOverview(period) : undefined,
     needsStock || needsCapacity ? apiGetList('/alerts', { seen: 0 }).then(({ data }) => data.map(mapAlert)) : undefined,
     needsKpis
-      ? apiGetList('/orders', { ...query, quality_flag: 1 }).then(({ data }) =>
+      ? apiGetList(ORDERS_ENDPOINT).then(({ data }) =>
           data
             .map((raw) => ({ order: mapOrder(raw), raw }))
             .filter(({ order }) => order.flags.qualityFlag && order.status !== 'IPTAL')

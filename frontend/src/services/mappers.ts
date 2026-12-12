@@ -7,6 +7,7 @@
 //   - İngilizce enum kodları → spec'teki Türkçe kodlar
 // Sütun adları API sözleşmesinde kesinleşecek (spec §6); her alan için bilinen aday adlar denenir.
 import {
+  DECISION_RESULT_STATUS,
   KPI_FORMULAS,
   KPI_LABELS,
   KPI_ORDER,
@@ -25,8 +26,16 @@ import {
   type KpiOverview,
   type KpiValue,
   type MachineKpiRow,
+  type ManagerDecision,
+  type ManagerDecisionRequest,
   type Order,
+  type OrderCapacityCheck,
+  type OrderEvaluation,
+  type OrderMaterialCheck,
+  type OrderRequest,
+  type OrderRow,
   type OrderStatus,
+  type OrderTransition,
   type ProductionRecord,
   type ProductionRecordRequest,
   type ProductionRecordResult,
@@ -57,6 +66,7 @@ import {
   stockStatusOf,
   weightedMeanPct,
 } from './domainRules'
+import { buildEvaluation, evaluationFromFlags } from './orderRules'
 
 export type RawRow = Record<string, unknown>
 
@@ -403,23 +413,190 @@ export function mapAlert(raw: unknown): Alert {
   }
 }
 
+/**
+ * Sipariş satırı → Order. `GET /api/production-orders` (Laravel) ve eski `/api/orders` biçimini kabul eder:
+ *   - durum: `status_code` (tablo sütunu) veya `status`; İngilizce kod (PENDING_DECISION…) → spec Türkçe kodu
+ *   - ürün: `product_code` · `product_item_code` · `product_item_id` (sayısal id ise servis kalem koduna çevirir)
+ *   - sipariş no: `order_no` varsa o, yoksa `id`
+ * Bilinmeyen durum değeri ONAYLANDI kabul edilmez: KARAR_BEKLIYOR'a düşürülür ki yönetici görsün.
+ */
 export function mapOrder(raw: unknown): Order {
   const row = normalizeRow(raw)
   return {
-    id: toNullableString(pick(row, 'id', 'orderNo', 'orderId')) ?? '',
-    productCode: toNullableString(pick(row, 'productCode', 'itemCode')) ?? '',
-    qty: toNumber(pick(row, 'qty', 'quantity')),
-    dueDate: toIsoDate(pick(row, 'dueDate')) ?? '',
-    machineCode: toNullableString(pick(row, 'machineCode')) ?? '',
-    week: toNumber(pick(row, 'week')),
-    status: mapOrderStatus(pick(row, 'status')) ?? 'ONAYLANDI',
+    id: toNullableString(pick(row, 'orderNo', 'orderCode', 'productionOrderNo', 'id', 'orderId')) ?? '',
+    productCode:
+      toNullableString(pick(row, 'productCode', 'productItemCode', 'itemCode', 'productItemId', 'productId')) ?? '',
+    qty: toNumber(pick(row, 'qty', 'quantity', 'plannedQty', 'orderQty')),
+    dueDate: toIsoDate(pick(row, 'dueDate', 'deliveryDate', 'dueAt')) ?? '',
+    machineCode: toNullableString(pick(row, 'machineCode', 'machine', 'machineId')) ?? '',
+    week: toNumber(pick(row, 'week', 'plannedWeek', 'weekNo', 'weekNumber')),
+    status: mapOrderStatus(pick(row, 'statusCode', 'status', 'orderStatus')) ?? 'KARAR_BEKLIYOR',
     flags: {
-      materialShort: toBoolean(pick(row, 'materialShort', 'flagMaterialShort')),
+      dueDateRisk: toBoolean(pick(row, 'dueDateRisk', 'flagDueDate', 'flagV', 'dueDateFlag')),
+      materialShort: toBoolean(pick(row, 'materialShort', 'flagMaterialShort', 'flagM', 'materialFlag')),
       capacityWarning: toBoolean(pick(row, 'capacityWarning', 'flagCapacityWarning')),
-      overload: toBoolean(pick(row, 'overload', 'flagOverload')),
-      qualityFlag: toBoolean(pick(row, 'qualityFlag', 'flagQuality')),
+      overload: toBoolean(pick(row, 'overload', 'flagOverload', 'flagC', 'capacityFlag')),
+      qualityFlag: toBoolean(pick(row, 'qualityFlag', 'flagQuality', 'flagQ')),
     },
-    deliveredAt: toIsoDate(pick(row, 'deliveredAt')) ?? undefined,
+    deliveredAt: toIsoDate(pick(row, 'deliveredAt', 'deliveryDateActual')) ?? undefined,
+  }
+}
+
+/** Sipariş satırını tamamlamak için gereken ana veri (API modunda servis doldurur). */
+export interface OrderMapContext {
+  items: readonly Item[]
+  /** Ham kalem satırlarındaki sayısal id → kalem kodu (`product_item_id` çözümü). */
+  itemCodeById: ReadonlyMap<string, string>
+  machines: readonly { machineCode: string; name: string }[]
+  weeks: readonly { week: number; start?: string; end?: string }[]
+}
+
+/** Ham `/api/items` satırlarından id → kalem kodu eşlemesi. */
+export function itemCodeIndex(rows: readonly unknown[]): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const raw of rows) {
+    const row = normalizeRow(raw)
+    const id = toNullableString(pick(row, 'id', 'itemId'))
+    const code = toNullableString(pick(row, 'itemCode', 'code'))
+    if (id && code) map.set(id, code)
+  }
+  return map
+}
+
+/** `GET /api/production-orders` satırı → OrderRow (ürün adı, makine adı, hafta tarihleri, son geçiş). */
+export function mapProductionOrderRow(raw: unknown, ctx: OrderMapContext): OrderRow {
+  const row = normalizeRow(raw)
+  const order = mapOrder(raw)
+  const productCode = ctx.itemCodeById.get(order.productCode) ?? order.productCode
+  const item = ctx.items.find((i) => i.itemCode === productCode)
+  const week = ctx.weeks.find((w) => w.week === order.week)
+  const apiId = toNullableString(pick(row, 'id'))
+  const lastAt = toIsoDateTime(pick(row, 'lastTransitionAt', 'statusChangedAt', 'updatedAt'))
+  return {
+    ...order,
+    productCode,
+    productName: toNullableString(pick(row, 'productName', 'itemName')) ?? item?.name ?? productCode,
+    unit: toNullableString(pick(row, 'unit', 'unitName')) ?? item?.unit ?? 'adet',
+    machineName:
+      toNullableString(pick(row, 'machineName')) ??
+      ctx.machines.find((m) => m.machineCode === order.machineCode)?.name,
+    weekStart: toIsoDate(pick(row, 'weekStart', 'weekStartDate')) ?? week?.start,
+    weekEnd: toIsoDate(pick(row, 'weekEnd', 'weekEndDate')) ?? week?.end,
+    lastTransition: lastAt
+      ? {
+          to: order.status,
+          byUser: toNullableString(pick(row, 'lastTransitionBy', 'statusChangedBy', 'updatedBy')) ?? '',
+          at: lastAt,
+          reason: toNullableString(pick(row, 'lastTransitionReason', 'statusReason', 'decisionReason')) ?? undefined,
+        }
+      : undefined,
+    createdBy: toNullableString(pick(row, 'createdBy', 'userName')) ?? undefined,
+    createdAt: toIsoDateTime(pick(row, 'createdAt')) ?? undefined,
+    ...(apiId && apiId !== order.id && { apiId }),
+  }
+}
+
+/** Durum geçiş kaydı satırı → OrderTransition (spec §3.7 "Durum Geçiş Kaydı"). */
+export function mapOrderTransition(raw: unknown, orderId: string): OrderTransition {
+  const row = normalizeRow(raw)
+  return {
+    orderId: toNullableString(pick(row, 'orderNo', 'orderId')) ?? orderId,
+    from: mapOrderStatus(pick(row, 'fromStatusCode', 'fromStatus', 'from')),
+    to: mapOrderStatus(pick(row, 'toStatusCode', 'toStatus', 'to', 'statusCode', 'status')) ?? 'KARAR_BEKLIYOR',
+    byUser: toNullableString(pick(row, 'byUser', 'changedBy', 'userName', 'createdBy')) ?? '',
+    at: toIsoDateTime(pick(row, 'at', 'changedAt', 'createdAt')) ?? '',
+    reason: toNullableString(pick(row, 'reason', 'note', 'comment')) ?? undefined,
+  }
+}
+
+/**
+ * `POST /api/production-orders/preview` (dry-run) yanıtı → OrderEvaluation. Sunucu kural ayrıntısı
+ * (`materials`, `capacity`) gönderirse gerekçe onlardan, yalnızca bayrak gönderirse bayraklardan üretilir.
+ */
+export function mapOrderEvaluation(raw: unknown, request: OrderRequest, ctx: OrderMapContext): OrderEvaluation {
+  const row = normalizeRow(raw)
+  const week = ctx.weeks.find((w) => w.week === request.week)
+  const materialsRaw = asArray(pick(row, 'materials', 'materialChecks'))
+  const capacityRaw = pick(row, 'capacity', 'capacityCheck')
+  if (materialsRaw || capacityRaw) {
+    const materials = (materialsRaw ?? []).map((m): OrderMaterialCheck => {
+      const r = normalizeRow(m)
+      const requiredQty = toNumber(pick(r, 'requiredQty', 'required'))
+      const freeQty = toNumber(pick(r, 'freeQty', 'freeStock', 'available', 'balance'))
+      const rop = toNumber(pick(r, 'rop'))
+      const materialCode = toNullableString(pick(r, 'materialCode', 'itemCode')) ?? ''
+      const item = ctx.items.find((i) => i.itemCode === materialCode)
+      return {
+        materialCode,
+        materialName: toNullableString(pick(r, 'materialName', 'itemName')) ?? item?.name ?? materialCode,
+        unit: toNullableString(pick(r, 'unit')) ?? item?.unit ?? '',
+        requiredQty,
+        freeQty,
+        rop,
+        short: toNullableString(pick(r, 'short')) !== null ? toBoolean(pick(r, 'short')) : requiredQty > freeQty,
+        reachesRop: requiredQty <= freeQty && freeQty - requiredQty <= rop,
+      }
+    })
+    let capacity: OrderCapacityCheck | null = null
+    if (capacityRaw) {
+      const c = normalizeRow(capacityRaw)
+      const availableHours = toNumber(pick(c, 'availableHours'))
+      const baseRequiredHours = toNumber(pick(c, 'baseRequiredHours', 'currentRequiredHours', 'requiredHours'))
+      const addedHours = toNumber(pick(c, 'addedHours', 'orderHours'))
+      const baseLoadPct = toNullableNumber(pick(c, 'baseLoadPct', 'currentLoadPct'))
+      const newLoadPct = toNullableNumber(pick(c, 'newLoadPct', 'loadPct'))
+      const newLoad = newLoadPct !== null ? roundTo(newLoadPct, 1) : computeLoadPct(baseRequiredHours + addedHours, availableHours)
+      capacity = {
+        machineCode: request.machineCode,
+        week: request.week,
+        availableHours,
+        baseRequiredHours,
+        addedHours,
+        baseLoadPct: baseLoadPct !== null ? roundTo(baseLoadPct, 1) : computeLoadPct(baseRequiredHours, availableHours),
+        newLoadPct: newLoad,
+        status: newLoad === 'hesaplanamaz' ? 'hesaplanamaz' : capacityStatusOf(newLoad, DEFAULT_THRESHOLDS),
+      }
+    }
+    return buildEvaluation({
+      dueDate: request.dueDate,
+      week: request.week,
+      weekStart: week?.start,
+      weekEnd: week?.end,
+      materials,
+      capacity,
+    })
+  }
+  const flagsSource = normalizeRow(pick(row, 'flags'))
+  const order = mapOrder({ ...(raw as object), ...flagsSource, ...request })
+  return evaluationFromFlags(order, { start: week?.start, end: week?.end })
+}
+
+/** Ön yüz isteği → Laravel gövdesi. `productItemId`: ürün kaleminin sayısal id'si biliniyorsa. */
+export function toApiOrderRequest(request: OrderRequest, productItemId?: string) {
+  return {
+    product_item_id: productItemId ?? request.productCode,
+    product_code: request.productCode,
+    qty: request.qty,
+    due_date: request.dueDate,
+    machine_code: request.machineCode,
+    week: request.week,
+  }
+}
+
+export const DECISION_TO_API: Record<ManagerDecision, string> = {
+  onayla: 'APPROVE',
+  tasi: 'MOVE',
+  beklet: 'HOLD',
+  reddet: 'CANCEL',
+}
+
+export function toApiDecisionRequest(request: ManagerDecisionRequest) {
+  return {
+    decision: DECISION_TO_API[request.decision],
+    target_status: ORDER_STATUS_TO_API[DECISION_RESULT_STATUS[request.decision]],
+    reason: request.reason.trim() || null,
+    new_week: request.newWeek ?? null,
+    new_machine_code: request.newMachineCode ?? null,
   }
 }
 
@@ -578,7 +755,15 @@ export function mapProductionRecordResult(raw: unknown, request: ProductionRecor
     alertChange: alert ? (toNullableString(pick(row, 'alertChange')) === 'escalated' ? 'escalated' : 'created') : null,
     orderScrapRatePct: toNullableNumber(pick(row, 'orderScrapRatePct', 'orderScrapPct')) ?? undefined,
     qualityFlagAdded: toBoolean(pick(row, 'qualityFlagAdded', 'qualityFlag')),
+    ...orderStatusChangeOf(row),
   }
+}
+
+/** Yanıtta `order_status_from` / `order_status` varsa ilk üretim kaydıyla oluşan sipariş geçişi. */
+function orderStatusChangeOf(row: RawRow): Pick<ProductionRecordResult, 'orderStatusChange'> {
+  const to = mapOrderStatus(pick(row, 'orderStatusCode', 'orderStatus', 'newOrderStatus'))
+  const from = mapOrderStatus(pick(row, 'orderStatusFrom', 'previousOrderStatus'))
+  return to && from && to !== from ? { orderStatusChange: { from, to } } : {}
 }
 
 /** Ön yüz isteği → Laravel gövdesi (snake_case). Operatör kimliği gönderilmez (H8). */

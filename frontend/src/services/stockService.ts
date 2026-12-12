@@ -20,10 +20,8 @@ import { ApiRequestError, apiGetList, apiPost } from './apiClient'
 import { bumpRevision } from './dataRevision'
 import { compareBelowRop, stockStatusOf, directionOf, roundTo } from './domainRules'
 import {
-  ORDER_STATUS_TO_API,
   STOCK_TX_KIND_TO_API,
   mapItem,
-  mapOrder,
   mapStockRows,
   mapStockTxPreview,
   mapStockTxResult,
@@ -38,6 +36,8 @@ import {
   toStockBalance,
   type MockStockTxRequest,
 } from './mockStockBackend'
+import { recheckOnHoldOrders } from './mockOrderBackend'
+import { listOrdersByStatus } from './orderLookup'
 
 const MOCK_LATENCY_MS = 300
 const MOCK_PREVIEW_LATENCY_MS = 150
@@ -99,16 +99,8 @@ export async function listStockTxs(filter: StockTxFilter = {}): Promise<StockTxR
 export async function listOrdersForStockTx(kind: StockTxKind): Promise<Order[]> {
   const status = ORDER_STATUS_FOR_KIND[kind]
   if (!status) return []
-  if (USE_MOCK) {
-    await delay(MOCK_LATENCY_MS)
-    return mockDb
-      .get()
-      .orders.filter((order) => order.status === status)
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-      .map((order) => ({ ...order, flags: { ...order.flags } }))
-  }
-  const { data } = await apiGetList('/orders', { status: ORDER_STATUS_TO_API[status] })
-  return data.map(mapOrder)
+  // API: /production-orders; `?status=` arka uç hatası nedeniyle durum istemcide süzülür.
+  return listOrdersByStatus([status])
 }
 
 // ---- Önizleme ----
@@ -165,9 +157,13 @@ async function previewFromBalances(request: PreviewRequest): Promise<StockTxPrev
 export async function recordStockTx(request: StockTxRequest, actor: string): Promise<StockTxResult> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    return mockDb.update((draft) =>
-      applyStockTx(draft, request, { actor, createdAt: new Date().toISOString() }),
-    )
+    return mockDb.update((draft) => {
+      const createdAt = new Date().toISOString()
+      const result = applyStockTx(draft, request, { actor, createdAt })
+      // Stok değişti: BEKLEMEDE siparişlerde M ve C yeniden kontrol edilir (spec §4.5 [Karar]).
+      recheckOnHoldOrders(draft, createdAt)
+      return result
+    })
   }
   const raw = await apiPost('/stock-tx', toApiStockTxRequest(request))
   const items = await listItems().catch(() => [] as Item[])
@@ -184,7 +180,8 @@ export async function reverseStockTx(txId: string, actor: string): Promise<Stock
     await delay(MOCK_LATENCY_MS)
     return mockDb.update((draft) => {
       const original = draft.stockTxs.find((tx) => tx.id === txId)
-      return applyStockTx(
+      const createdAt = new Date().toISOString()
+      const result = applyStockTx(
         draft,
         {
           itemCode: original?.itemCode ?? '',
@@ -193,8 +190,10 @@ export async function reverseStockTx(txId: string, actor: string): Promise<Stock
           date: todayIso(),
           reversesTxId: txId,
         },
-        { actor, createdAt: new Date().toISOString() },
+        { actor, createdAt },
       )
+      recheckOnHoldOrders(draft, createdAt)
+      return result
     })
   }
   const raw = await apiPost(`/stock-tx/${encodeURIComponent(txId)}/reverse`)

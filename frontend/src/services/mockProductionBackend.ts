@@ -4,9 +4,11 @@
 // mockDb.update() içinde çağrılır; hata fırlatılırsa hiçbir değişiklik kaydedilmez.
 // Operatör kimliği istenmez ve saklanmaz (H8): kayıtta yalnızca kaydeden kullanıcı ve zaman tutulur.
 import type { MockDbState } from '../data/mockDb'
+import { ORDER_STATUS_LABELS } from '../types/erp'
 import type {
   Alert,
   AlertChange,
+  OrderStatus,
   ProductionRecord,
   ProductionRecordFilter,
   ProductionRecordRequest,
@@ -16,8 +18,11 @@ import { formatInteger, formatPercent, toIsoDate } from '../utils/format'
 import { ApiRequestError } from './apiClient'
 import { computeScrapRatePct, scrapLevelOf } from './domainRules'
 
-/** Üretim kaydına bağlanabilen sipariş durumu (spec §3.10 [Karar]). */
-export const PRODUCTION_ORDER_STATUS = 'URETIMDE' as const
+/**
+ * Üretim kaydına bağlanabilen sipariş durumları (spec §3.10 [Karar], §4.5): üretime verilmiş
+ * siparişin ilk üretim kaydı onu ÜRETİMDE'ye geçirir; sonraki kayıtlar ÜRETİMDE iken girilir.
+ */
+export const PRODUCTION_ORDER_STATUSES: readonly OrderStatus[] = ['URETIME_VERILDI', 'URETIMDE']
 
 type FieldKey = 'machineCode' | 'date' | 'runTimeMin' | 'totalUnits' | 'goodUnits' | 'downtimeMin' | 'orderId'
 type FieldErrors = Partial<Record<FieldKey, string>>
@@ -62,8 +67,8 @@ function validate(state: MockDbState, req: ProductionRecordRequest, now: string)
   if (req.orderId) {
     const order = state.orders.find((o) => o.id === req.orderId)
     if (!order) errors.orderId = 'Seçilen sipariş bulunamadı.'
-    else if (order.status !== PRODUCTION_ORDER_STATUS) {
-      errors.orderId = `Sipariş ${order.id} üretimde değil; yalnızca Üretimde durumundaki siparişler seçilebilir.`
+    else if (!PRODUCTION_ORDER_STATUSES.includes(order.status)) {
+      errors.orderId = `Sipariş ${order.id} ${ORDER_STATUS_LABELS[order.status]} durumunda; yalnızca Üretime Verildi veya Üretimde siparişler seçilebilir.`
     } else if (order.machineCode !== req.machineCode) {
       errors.orderId = `Sipariş ${order.id} ${order.machineCode} makinesine planlı; makineyi kontrol edin.`
     }
@@ -149,10 +154,32 @@ export function applyProductionRecord(
     createdAt,
   }
   state.productionRecords.push(record)
+  const orderStatusChange = record.orderId ? startProduction(state, record, actor, createdAt) : undefined
   const quality = record.orderId
     ? applyQualityRule(state, record.orderId, createdAt)
     : { qualityAlert: null, alertChange: null, qualityFlagAdded: false }
-  return { record: { ...record }, ...quality }
+  return { record: { ...record }, ...quality, ...(orderStatusChange && { orderStatusChange }) }
+}
+
+/** ÜRETİME VERİLDİ → ÜRETİMDE: siparişin ilk üretim kaydı (spec §4.5, Vardiya Amiri). */
+function startProduction(
+  state: MockDbState,
+  record: ProductionRecord,
+  actor: string,
+  at: string,
+): ProductionRecordResult['orderStatusChange'] {
+  const order = state.orders.find((o) => o.id === record.orderId)
+  if (!order || order.status !== 'URETIME_VERILDI') return undefined
+  state.orderTransitions.push({
+    orderId: order.id,
+    from: 'URETIME_VERILDI',
+    to: 'URETIMDE',
+    byUser: actor,
+    at,
+    reason: `İlk üretim kaydı ${record.id}`,
+  })
+  order.status = 'URETIMDE'
+  return { from: 'URETIME_VERILDI', to: 'URETIMDE' }
 }
 
 /** Üretim Kayıtları: en yeni üretim tarihi önce, aynı günde son kaydedilen önce. */

@@ -207,6 +207,8 @@ export interface Order extends OrderRequest {
   id: string // API: sipariş no biçimi
   status: OrderStatus
   flags: {
+    /** V Termin: teslim tarihi planlı haftanın başlangıcından önce (ön yüz eki, [Karar] 12.12.2026). */
+    dueDateRisk: boolean
     materialShort: boolean // Malzeme Yetersiz
     capacityWarning: boolean // %85–100
     overload: boolean // > %100
@@ -218,11 +220,24 @@ export interface Order extends OrderRequest {
 export type OrderFlag = keyof Order['flags']
 
 export const ORDER_FLAG_LABELS: Record<OrderFlag, string> = {
+  dueDateRisk: 'Termin Riski',
   materialShort: 'Malzeme Yetersiz',
   capacityWarning: 'Yük Uyarısı',
   overload: 'Aşırı Yük',
   qualityFlag: 'Kalite İşareti',
 }
+
+/** Ekranda gösterim sırası: V → M → C → Kalite. */
+export const ORDER_FLAG_ORDER: readonly OrderFlag[] = [
+  'dueDateRisk',
+  'materialShort',
+  'overload',
+  'capacityWarning',
+  'qualityFlag',
+]
+
+/** Otomatik onayı engelleyen bayraklar: en az biri varsa sipariş KARAR_BEKLIYOR açılır. */
+export const BLOCKING_ORDER_FLAGS: readonly OrderFlag[] = ['dueDateRisk', 'materialShort', 'overload']
 
 export interface OrderTransition {
   orderId: string
@@ -245,9 +260,154 @@ export const MANAGER_DECISION_LABELS: Record<ManagerDecision, string> = {
 export interface ManagerDecisionRequest {
   orderId: string
   decision: ManagerDecision
-  reason: string // zorunlu
+  /** Beklet ve Reddet'te zorunlu; Onayla'da opsiyonel ([Karar] 12.12.2026). */
+  reason: string
   newWeek?: number // tasi
   newMachineCode?: string // tasi
+}
+
+/** Ekranda sunulan yönetici kararları (Taşı bu sürümde sunulmaz). */
+export type OfferedDecision = Exclude<ManagerDecision, 'tasi'>
+
+/** Karar aksiyonlarının buton etiketleri (Reddet → "İptal Et", sonuç İPTAL). */
+export const DECISION_ACTION_LABELS: Record<OfferedDecision, string> = {
+  onayla: 'Onayla',
+  beklet: 'Beklet',
+  reddet: 'İptal Et',
+}
+
+/** Kararın siparişi taşıyacağı durum (spec §4.5). */
+export const DECISION_RESULT_STATUS: Record<ManagerDecision, OrderStatus> = {
+  onayla: 'ONAYLANDI',
+  tasi: 'ONAYLANDI',
+  beklet: 'BEKLEMEDE',
+  reddet: 'IPTAL',
+}
+
+/** Yönetici kararı verilebilen durumlar. */
+export const DECIDABLE_STATUSES: readonly OrderStatus[] = ['KARAR_BEKLIYOR', 'BEKLEMEDE']
+
+/** Sipariş Listesi / Karar Bekleyenler satırı: sipariş + ürün adı + son durum geçişi (spec §3.7 "Son Geçiş"). */
+export interface OrderRow extends Order {
+  productName: string
+  unit: string
+  machineName?: string
+  weekStart?: string // yyyy-aa-gg
+  weekEnd?: string
+  lastTransition?: Pick<OrderTransition, 'to' | 'byUser' | 'at' | 'reason'>
+  createdBy?: string
+  createdAt?: string
+  /** Sunucu kayıt kimliği; sipariş numarasından farklıysa (API) aksiyon URL'lerinde kullanılır. */
+  apiId?: string
+}
+
+/** Sipariş kuralları: V Termin · M Malzeme · C Kapasite. */
+export type OrderRuleCode = 'V' | 'M' | 'C'
+
+export const ORDER_RULE_LABELS: Record<OrderRuleCode, string> = {
+  V: 'Termin',
+  M: 'Malzeme',
+  C: 'Kapasite',
+}
+
+/** `basarisiz`: onayı engeller (KARAR_BEKLIYOR) · `uyari`: engellemez · `bilinmiyor`: sunucu kayıtta kontrol eder. */
+export type OrderRuleOutcome = 'gecti' | 'uyari' | 'basarisiz' | 'bilinmiyor'
+
+export interface OrderRuleCheck {
+  rule: OrderRuleCode
+  outcome: OrderRuleOutcome
+  /** Tek satırlık gerekçe, ör. "M3 4. hafta yükü %57,8 → %106,0". */
+  summary: string
+}
+
+/** Kural M: ürün ağacındaki bir malzemenin gereken miktarı ve serbest stoğu. */
+export interface OrderMaterialCheck {
+  materialCode: string
+  materialName: string
+  unit: string
+  requiredQty: number
+  /** Serbest stok (API: tanımı sözleşmede kesinleşecek; mock: güncel bakiye). */
+  freeQty: number
+  rop: number
+  short: boolean
+  /** Sipariş karşılanırsa bakiye ROP'a veya altına iner (düşük stok uyarısı beklenir). */
+  reachesRop: boolean
+}
+
+/** Kural C: makine-hafta yükü bu sipariş olmadan ve bu siparişle. */
+export interface OrderCapacityCheck {
+  machineCode: string
+  week: number
+  availableHours: number
+  baseRequiredHours: number
+  addedHours: number
+  baseLoadPct: KpiValue
+  newLoadPct: KpiValue
+  status: CapacityStatus | 'hesaplanamaz'
+}
+
+/** V/M/C ön kontrolü (kaydetmeden önce) veya kayıtlı siparişin güncel kural durumu. */
+export interface OrderEvaluation {
+  checks: Record<OrderRuleCode, OrderRuleCheck>
+  /** Kuralların ürettiği bayraklar (Kalite İşareti üretim kaydından gelir, burada false). */
+  flags: Order['flags']
+  resultingStatus: Extract<OrderStatus, 'ONAYLANDI' | 'KARAR_BEKLIYOR'>
+  materials: OrderMaterialCheck[]
+  capacity: OrderCapacityCheck | null
+  weekStart?: string
+  weekEnd?: string
+  /** false: ön kontrol uç noktası yok; M ve C sonucu kayıtta sunucudan gelir. */
+  complete: boolean
+}
+
+export interface OrderCreateResult {
+  order: Order
+  evaluation: OrderEvaluation
+}
+
+/** Üretime vermede düşülen malzeme (spec §3.7 "malzeme stok çıkışıyla düşülür"). */
+export interface MaterialIssue {
+  txId: string
+  materialCode: string
+  materialName: string
+  unit: string
+  qty: number
+  newBalance: number
+  alert: Alert | null
+}
+
+export interface OrderReleaseResult {
+  order: Order
+  issues: MaterialIssue[]
+}
+
+/** Karar Bekleyenler satırı: sipariş + güncel V/M/C gerekçesi (spec §3.8). */
+export interface DecisionQueueRow extends OrderRow {
+  evaluation: OrderEvaluation
+}
+
+/** Sipariş Detayı (spec §3.7): alanlar + geçiş kaydı + bağlı üretim ve stok kayıtları. */
+export interface OrderDetail {
+  order: OrderRow
+  transitions: OrderTransition[]
+  productionRecords: ProductionRecord[]
+  production: {
+    totalUnits: number
+    goodUnits: number
+    scrapUnits: number
+    /** Üretim kaydı yoksa null. */
+    scrapRatePct: number | null
+  }
+  stockTxs: StockTx[]
+  stock: {
+    /** Mamul girişi yapılan sağlam adet. */
+    receivedQty: number
+    deliveredQty: number
+    /** Üretime vermede düşülen malzemeler. */
+    materialIssuedTxCount: number
+  }
+  /** Açık siparişlerde güncel V/M/C durumu; kapanmış siparişlerde null. */
+  evaluation: OrderEvaluation | null
 }
 
 // ---- Üretim ----
@@ -303,6 +463,8 @@ export interface ProductionRecordResult {
   orderScrapRatePct?: number
   /** Siparişe bu kayıtla Kalite İşareti eklendi. */
   qualityFlagAdded: boolean
+  /** İlk üretim kaydıyla sipariş ÜRETİME VERİLDİ → ÜRETİMDE geçti (spec §4.5). */
+  orderStatusChange?: { from: OrderStatus; to: OrderStatus }
 }
 
 // ---- Kapasite ----

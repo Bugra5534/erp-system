@@ -43,6 +43,9 @@ export const MOCK_USERS = {
   shift: 'vardiya01',
 } as const
 
+/** Sistemin (kural motoru) yaptığı otomatik geçişlerde kullanıcı alanı. */
+export const SYSTEM_ACTOR = 'sistem'
+
 export interface MockWeek {
   week: number // API: hafta biçimi (spec §6 madde 10) — burada dönem içi sıra
   start: string // Pazartesi
@@ -92,7 +95,8 @@ export interface MockDbState {
 }
 
 // 2: M5 makinesi ve M5 siparişleri/üretim kayıtları eklendi (eski oturum verisi yeniden tohumlanır).
-const SCHEMA_VERSION = 2
+// 3: Sipariş bayraklarına V Termin (dueDateRisk) eklendi; SP-2026-0115 miktarı üretime verilebilir düzeye indirildi.
+const SCHEMA_VERSION = 3
 const STORAGE_KEY = 'erp-mock-db'
 
 // ---- Tohum: yardımcılar ----
@@ -180,6 +184,7 @@ function buildShiftCalendar(): ShiftCalendar[] {
 // ---- Tohum: siparişler ----
 
 const NO_FLAGS: Order['flags'] = {
+  dueDateRisk: false,
   materialShort: false,
   capacityWarning: false,
   overload: false,
@@ -212,7 +217,8 @@ const ACTIVE_ORDERS: readonly ActiveOrderSeed[] = [
   { id: 'SP-2026-0112', productCode: 'ITM010', qty: 1500, machineCode: 'M3', week: 4, dueDate: '2026-12-21', status: 'KARAR_BEKLIYOR', flags: { overload: true } },
   { id: 'SP-2026-0113', productCode: 'ITM009', qty: 140, machineCode: 'M4', week: 4, dueDate: '2026-12-11', status: 'URETIMDE' },
   { id: 'SP-2026-0114', productCode: 'ITM008', qty: 600, machineCode: 'M1', week: 5, dueDate: '2026-12-23', status: 'URETIME_VERILDI' },
-  { id: 'SP-2026-0115', productCode: 'ITM009', qty: 400, machineCode: 'M2', week: 5, dueDate: '2026-12-24', status: 'ONAYLANDI' },
+  // Malzemesi stokta (ITM001 37,5 / 48 · ITM004 12 / 18,5): "Üretime Ver" akışı denenebilir.
+  { id: 'SP-2026-0115', productCode: 'ITM009', qty: 150, machineCode: 'M2', week: 5, dueDate: '2026-12-24', status: 'ONAYLANDI' },
   { id: 'SP-2026-0116', productCode: 'ITM009', qty: 900, machineCode: 'M2', week: 6, dueDate: '2026-12-30', status: 'KARAR_BEKLIYOR', flags: { materialShort: true } },
   { id: 'SP-2026-0117', productCode: 'ITM010', qty: 300, machineCode: 'M4', week: 6, dueDate: '2026-12-31', status: 'BEKLEMEDE', flags: { materialShort: true } },
   { id: 'SP-2026-0118', productCode: 'ITM008', qty: 200, machineCode: 'M1', week: 6, dueDate: '2026-12-31', status: 'IPTAL' },
@@ -317,7 +323,8 @@ function buildOrders(): { orders: Order[]; transitions: OrderTransition[] } {
           from: 'KARAR_BEKLIYOR',
           to: seed.status,
           byUser: MOCK_USERS.manager,
-          at: at(addDays(weekOf(seed.week).start, -8), '14:00'),
+          // Karar, açılışla aynı gün verilir: 6. hafta siparişlerinde bile zaman damgası bugünü geçmez.
+          at: at(addDays(weekOf(seed.week).start, -10), '14:00'),
           reason: seed.status === 'BEKLEMEDE' ? 'Profil stoğu gelene kadar bekletildi.' : 'Müşteri siparişi geri çekti.',
         })
       }
@@ -479,8 +486,8 @@ function buildProductionRecords(): ProductionRecord[] {
 
 // ---- Kapasite (sunucu hesabı taklidi) ----
 
-/** Yük hesabına giren sipariş durumları: iptal ve bekletilen siparişler kapasite tüketmez. */
-const LOAD_EXCLUDED: ReadonlySet<OrderStatus> = new Set(['IPTAL', 'BEKLEMEDE'])
+/** Yük hesabına girmeyen sipariş durumları: iptal ve bekletilen siparişler kapasite tüketmez. */
+export const LOAD_EXCLUDED: ReadonlySet<OrderStatus> = new Set(['IPTAL', 'BEKLEMEDE'])
 
 /** Makine × hafta yükü (spec §4.1). Kapasite modülü de bu fonksiyonu kullanır. */
 export function computeCapacityCells(state: MockDbState): CapacityCell[] {
