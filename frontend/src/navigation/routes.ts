@@ -345,3 +345,8 @@ export function ordersPath(filter: { machineCode?: string; week?: number }): str
   const qs = params.toString()
   return qs ? `/siparisler?${qs}` : '/siparisler'
 }
+
+/** Sipariş Detayı bağlantısı (spec §3.7). */
+export function orderDetailPath(orderId: string): string {
+  return `/siparisler/${encodeURIComponent(orderId)}`
+}

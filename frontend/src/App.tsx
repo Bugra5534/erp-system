@@ -12,6 +12,7 @@ import { OrderDetailPage } from './pages/OrderDetailPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { UnauthorizedPage } from './pages/UnauthorizedPage'
 import { CapacityPage } from './pages/capacity/CapacityPage'
+import { KpiPage } from './pages/kpi/KpiPage'
 import { ProductionNewPage } from './pages/production/ProductionNewPage'
 import { ProductionRecordsPage } from './pages/production/ProductionRecordsPage'
 import { BelowRopPage } from './pages/stock/BelowRopPage'
@@ -40,6 +41,8 @@ function pageFor(route: AppRoute) {
       return <ProductionNewPage route={route} />
     case '/uretim':
       return <ProductionRecordsPage route={route} />
+    case '/kpi':
+      return <KpiPage route={route} />
     default:
       return <PlaceholderPage route={route} />
   }

@@ -392,6 +392,47 @@ export const KPI_LABELS: Record<KpiKey, string> = {
   zamaninda_teslim: 'Zamanında Teslim',
 }
 
+/** Kartların ekrandaki sırası (spec §3.2, §3.11). */
+export const KPI_ORDER: readonly KpiKey[] = [
+  'oee',
+  'kullanim_orani',
+  'fire_orani',
+  'stok_devir_hizi',
+  'zamaninda_teslim',
+]
+
+export const KPI_UNITS: Record<KpiKey, KpiCard['unit']> = {
+  oee: '%',
+  kullanim_orani: '%',
+  fire_orani: '%',
+  stok_devir_hizi: 'kez',
+  zamaninda_teslim: '%',
+}
+
+/** spec §4.1 formül metinleri. Sunucu `formula` göndermezse kartta bu metin gösterilir. */
+export const KPI_FORMULAS: Record<KpiKey, string> = {
+  oee: 'OEE = Kullanılabilirlik × Performans × Kalite',
+  kullanim_orani: 'Üretim süresi ÷ planlanmış zaman (planlı duruş hariç)',
+  fire_orani: 'Hurda adet ÷ toplam adet (hurda adet = toplam − sağlam)',
+  stok_devir_hizi: 'Dönem tüketim değeri ÷ ((açılış + kapanış envanter değeri) ÷ 2)',
+  zamaninda_teslim:
+    'Termininde veya önce teslim edilen ÷ dönemde teslim edilen tüm siparişler; açık kalan gecikmiş siparişler paydaya dahildir, zamanında sayılmaz',
+}
+
+export type OeeComponentKey = keyof NonNullable<KpiCard['components']>
+
+export const OEE_COMPONENT_LABELS: Record<OeeComponentKey, string> = {
+  availability: 'Kullanılabilirlik',
+  performance: 'Performans',
+  quality: 'Kalite',
+}
+
+export const OEE_COMPONENT_FORMULAS: Record<OeeComponentKey, string> = {
+  availability: 'Çalışma süresi ÷ planlanan üretim süresi',
+  performance: '(İdeal çevrim süresi × toplam adet) ÷ çalışma süresi',
+  quality: 'Sağlam adet ÷ toplam adet',
+}
+
 export interface MachineKpiRow {
   machineCode: string
   plannedMin: number
@@ -404,6 +445,16 @@ export interface MachineKpiRow {
   qualityPct: KpiValue
   oeePct: KpiValue
   utilizationPct: KpiValue
+  // Ön yüz eki (yanıtta varsa doldurulur). Operatör kimliği bu satırda yer almaz (H8).
+  machineName?: string
+}
+
+/** KPI Özeti ekranı (spec §3.11): tesis geneli kartlar + makine satırları. */
+export interface KpiOverview {
+  cards: KpiCard[]
+  machines: MachineKpiRow[]
+  period: { from: string; to: string }
+  dataAsOf: string
 }
 
 // ---- Uyarı ----
@@ -437,12 +488,25 @@ export interface Alert {
 }
 
 // ---- Pano ----
+/** Kalite işareti çıkan sipariş + panoda gösterilen fire özeti (Kural Q, spec §3.2). */
+export interface QualityFlaggedOrder extends Order {
+  // Ön yüz ekleri (yanıtta varsa doldurulur):
+  producedUnits?: number // siparişe bağlı üretim kayıtlarının toplam adedi
+  scrapUnits?: number
+  scrapRatePct?: number // siparişin toplam fire oranı
+}
+
 export interface DashboardResponse {
   // GET /api/dashboard?from=&to=
   stock?: { belowRop: StockBalance[]; activeAlertCount: number } // planlamaci, yonetici, depo
-  capacity?: { cells: CapacityCell[]; peakMachineCode: string } // planlamaci, yonetici, vardiya
+  capacity?: {
+    cells: CapacityCell[]
+    peakMachineCode: string
+    /** Ön yüz eki: görülmemiş aktif kapasite uyarısı sayısı. */
+    activeAlertCount?: number
+  } // planlamaci, yonetici, vardiya
   kpis?: KpiCard[] // planlamaci, yonetici
-  qualityFlaggedOrders?: Order[]
+  qualityFlaggedOrders?: QualityFlaggedOrder[]
   dataAsOf: string
 }
 

@@ -183,6 +183,15 @@ export function ScrapRateBadge({ pct, level }: { pct: number; level: ScrapLevel 
   )
 }
 
+/** Fire oranının eşik düzeyi (spec §4.2): Normal · Fire Uyarısı (> %5) · Kritik Fire (> %10). */
+export function ScrapLevelBadge({ level }: { level: ScrapLevel }) {
+  return (
+    <Badge tone={SCRAP_LEVEL_TONES[level]} icon={SCRAP_LEVEL_ICONS[level]}>
+      {SCRAP_LEVEL_LABELS[level]}
+    </Badge>
+  )
+}
+
 /** Dönemin en yüklü makinesi (spec §3.9). */
 export function PeakMachineBadge() {
   return (

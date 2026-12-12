@@ -154,3 +154,8 @@ export async function apiGetList(path: string, query?: Query): Promise<ListEnvel
 export async function apiPost(path: string, body?: unknown): Promise<unknown> {
   return unwrapEnvelope(await request('POST', path, undefined, body ?? {}))
 }
+
+/** Uç nokta henüz açılmamış (404/405): servis katmanı hazır uçlardan yedek yanıt üretir. */
+export function isMissingEndpoint(error: unknown): boolean {
+  return error instanceof ApiRequestError && (error.status === 404 || error.status === 405)
+}

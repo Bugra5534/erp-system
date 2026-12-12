@@ -4,6 +4,8 @@
 // - ROP ve stok devir hızı 2 ondalık (60,82)
 // - Adetler tam sayı; ondalıklı birimlerde (kg, m…) en fazla 2 ondalık
 
+import { NOT_CALCULABLE_LABEL, type KpiValue } from '../types/erp'
+
 // ---- Tarih ----
 
 const dateFormatter = new Intl.DateTimeFormat('tr-TR', {
@@ -89,6 +91,29 @@ export function formatDecimal(value: number): string {
 /** Yüzde değeri (ör. 72.3) → "%72,3". */
 export function formatPercent(pct: number): string {
   return percentFormatter.format(pct / 100)
+}
+
+const minutesFormatter = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 })
+
+/** Dakika süreleri: en fazla 1 ondalık (15.337,8). */
+export function formatMinutes(value: number): string {
+  return minutesFormatter.format(value)
+}
+
+const cycleTimeFormatter = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 })
+
+/** İdeal çevrim süresi (dk/adet): en fazla 3 ondalık (1,393; spec §4.1). */
+export function formatCycleTime(value: number): string {
+  return cycleTimeFormatter.format(value)
+}
+
+/**
+ * KPI değeri (spec §3 biçim kuralları): yüzde 1 ondalık "%72,3", stok devir hızı 2 ondalık
+ * "2,13 kez". Eksik veride "Hesaplanamaz" (R18); ekran ve CSV aynı metni kullanır.
+ */
+export function formatKpiValue(value: KpiValue, unit: '%' | 'kez'): string {
+  if (value === 'hesaplanamaz') return NOT_CALCULABLE_LABEL
+  return unit === '%' ? formatPercent(value) : `${formatFixed2(value)} kez`
 }
 
 // ---- Miktar + birim ----

@@ -18,17 +18,11 @@ import { usePageTitle } from '../../hooks/usePageTitle'
 import { cn } from '../../lib/cn'
 import { canAccessPath, ordersPath, type AppRoute } from '../../navigation/routes'
 import { getCapacityOverview } from '../../services/capacityService'
-import {
-  CAPACITY_STATUS_LABELS,
-  NOT_CALCULABLE_LABEL,
-  type CapacityCell,
-  type CapacityOverview,
-  type CapacityWeek,
-} from '../../types/erp'
-import type { CsvColumn } from '../../utils/csv'
-import { formatDate, formatDecimal, formatPercent } from '../../utils/format'
+import type { CapacityCell, CapacityOverview, CapacityWeek } from '../../types/erp'
+import { formatDate, formatPercent } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CapacityHeatmap } from '../../components/capacity/CapacityHeatmap'
+import { CAPACITY_CSV_COLUMNS, capacityLoadText } from '../../components/capacity/capacityCsv'
 import { CsvExportButton } from '../../components/data/CsvExportButton'
 import { PeriodFields } from '../../components/data/PeriodFields'
 import { QueryError, StaleDataWarning } from '../../components/data/QueryState'
@@ -60,22 +54,6 @@ function weekLabel(week: CapacityWeek): string {
     ? `${week.week}. hafta (${formatDate(week.start)} – ${formatDate(week.end)})`
     : `${week.week}. hafta`
 }
-
-function loadText(cell: CapacityCell): string {
-  return cell.notComputable ? NOT_CALCULABLE_LABEL : formatPercent(cell.loadPct)
-}
-
-const CSV_COLUMNS: readonly CsvColumn<CapacityCell>[] = [
-  { header: 'Makine', value: (r) => r.machineCode },
-  { header: 'Makine Adı', value: (r) => r.machineName ?? '' },
-  { header: 'Hafta', value: (r) => String(r.week) },
-  { header: 'Planlı Saat', value: (r) => formatDecimal(r.plannedHours) },
-  { header: 'Planlı Duruş (saat)', value: (r) => formatDecimal(r.plannedDowntimeHours) },
-  { header: 'Kullanılabilir Saat', value: (r) => formatDecimal(r.availableHours) },
-  { header: 'Gereken Saat', value: (r) => formatDecimal(r.requiredHours) },
-  { header: 'Yük %', value: loadText },
-  { header: 'Durum', value: (r) => (r.notComputable ? NOT_CALCULABLE_LABEL : CAPACITY_STATUS_LABELS[r.status]) },
-]
 
 /**
  * Kapasite — Makine-Hafta Yükü (spec §3.9). Görev: "en çok yüklü makineyi belirlemek".
@@ -210,7 +188,7 @@ export function CapacityPage({ route }: { route: AppRoute }) {
         title={route.title}
         description={route.description}
         actions={
-          <CsvExportButton fileBase="makine-hafta-yuku" columns={CSV_COLUMNS} rows={view ? view.cells : undefined} />
+          <CsvExportButton fileBase="makine-hafta-yuku" columns={CAPACITY_CSV_COLUMNS} rows={view ? view.cells : undefined} />
         }
       />
 
@@ -470,7 +448,7 @@ function CapacityTable({ cells, peak, canOpenOrders }: DetailProps) {
               <Quantity value={cell.requiredHours} unit={HOURS} />
             </TableCell>
             <TableCell variant="numeric" className="font-semibold">
-              {loadText(cell)}
+              {capacityLoadText(cell)}
             </TableCell>
             <TableCell variant="status">
               <StatusCell cell={cell} />
@@ -508,7 +486,7 @@ function CapacityCards({ cells, peak, canOpenOrders }: DetailProps) {
             </div>
             <StatusCell cell={cell} />
           </div>
-          <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-100">{loadText(cell)}</p>
+          <p className="mt-2 text-2xl font-semibold text-slate-900 tabular-nums dark:text-slate-100">{capacityLoadText(cell)}</p>
           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             <div>
               <dt className="text-slate-600 dark:text-slate-400">Planlı Saat</dt>

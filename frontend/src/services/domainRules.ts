@@ -185,6 +185,77 @@ export function computeOee(input: OeeInput): OeeResult {
   }
 }
 
+/** Toplanabilir OEE girdileri; ideal çevrim yerine ideal üretim süresi (ideal çevrim × toplam adet). */
+export interface OeeTotals {
+  plannedMin: number
+  runTimeMin: number
+  idealRunMin: number
+  totalUnits: number
+  goodUnits: number
+}
+
+/**
+ * Birden çok makinenin (veya makine-haftanın) OEE'si: süreler ve adetler toplanıp oranlar
+ * yeniden hesaplanır; yüzdelerin ortalaması alınmaz. Üretimi olmayan satırlar (veri eksik)
+ * toplama girmez. Hiç veri yoksa tüm bileşenler "hesaplanamaz" (R18).
+ */
+export function aggregateOee(rows: readonly OeeInput[]): OeeResult & { totals: OeeTotals } {
+  const totals: OeeTotals = { plannedMin: 0, runTimeMin: 0, idealRunMin: 0, totalUnits: 0, goodUnits: 0 }
+  for (const row of rows) {
+    if (row.plannedMin <= 0 || row.runTimeMin <= 0 || row.totalUnits <= 0) continue
+    totals.plannedMin += row.plannedMin
+    totals.runTimeMin += row.runTimeMin
+    totals.idealRunMin += row.idealCycleTimeMin * row.totalUnits
+    totals.totalUnits += row.totalUnits
+    totals.goodUnits += row.goodUnits
+  }
+  const result = computeOee({
+    plannedMin: totals.plannedMin,
+    runTimeMin: totals.runTimeMin,
+    idealCycleTimeMin: totals.totalUnits > 0 ? totals.idealRunMin / totals.totalUnits : 0,
+    totalUnits: totals.totalUnits,
+    goodUnits: totals.goodUnits,
+  })
+  return { ...result, totals }
+}
+
+/**
+ * Kullanım oranı = üretim süresi ÷ planlanmış zaman (planlı duruş hariç) (Ö1 §3.1).
+ * Mock varsayımı (spec §6 madde 9 netleşene kadar): üretim süresi = çalışma süresi − kayıtlı duruş.
+ */
+export function computeUtilizationPct(productionMin: number, plannedNetMin: number): KpiValue {
+  if (plannedNetMin <= 0 || productionMin <= 0) return 'hesaplanamaz'
+  return roundTo((productionMin / plannedNetMin) * 100, 1)
+}
+
+/** Ağırlıklı ortalama (ör. makine-hafta kullanım oranları → dönem); geçerli değer yoksa "hesaplanamaz". */
+export function weightedMeanPct(entries: readonly { value: KpiValue; weight: number }[]): KpiValue {
+  let sum = 0
+  let weight = 0
+  for (const entry of entries) {
+    if (entry.value === 'hesaplanamaz' || entry.weight <= 0) continue
+    sum += entry.value * entry.weight
+    weight += entry.weight
+  }
+  return weight > 0 ? roundTo(sum / weight, 1) : 'hesaplanamaz'
+}
+
+/** Stok devir hızı = tüketim değeri ÷ ortalama envanter değeri (2 ondalık, "kez"). */
+export function computeStockTurnover(
+  consumptionValue: number,
+  openingValue: number,
+  closingValue: number,
+): KpiValue {
+  const average = (openingValue + closingValue) / 2
+  if (average <= 0) return 'hesaplanamaz'
+  return roundTo(consumptionValue / average, 2)
+}
+
+/** Fire oranı KPI'sı: toplam adet yoksa "hesaplanamaz" (R18). */
+export function scrapRateKpi(totalUnits: number, goodUnits: number): KpiValue {
+  return totalUnits > 0 ? computeScrapRatePct(totalUnits, goodUnits) : 'hesaplanamaz'
+}
+
 /** Fire % = hurda ÷ toplam (1 ondalık). */
 export function computeScrapRatePct(totalUnits: number, goodUnits: number): number {
   if (totalUnits <= 0) return 0

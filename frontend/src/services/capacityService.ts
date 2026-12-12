@@ -26,7 +26,7 @@ export interface CapacityPeriod {
 }
 
 /** Hafta tarihleri biliniyorsa dönemle kesişip kesişmediği; bilinmiyorsa sunucunun süzdüğü kabul edilir. */
-function overlapsPeriod(cell: CapacityCell, { from, to }: CapacityPeriod): boolean {
+export function overlapsPeriod(cell: CapacityCell, { from, to }: CapacityPeriod): boolean {
   if (from && cell.weekEnd && cell.weekEnd < from) return false
   if (to && cell.weekStart && cell.weekStart > to) return false
   return true
@@ -54,7 +54,8 @@ export async function listMachines(): Promise<MachineOption[]> {
   return machinesOf(await listCapacityCells())
 }
 
-function machinesOf(cells: readonly CapacityCell[]): MachineOption[] {
+/** Hücrelerdeki makineler (ısı haritası satırları), koda göre sıralı. */
+export function machinesOf(cells: readonly CapacityCell[]): MachineOption[] {
   const byCode = new Map<string, MachineOption>()
   for (const cell of cells) {
     if (!byCode.has(cell.machineCode)) {
@@ -66,7 +67,8 @@ function machinesOf(cells: readonly CapacityCell[]): MachineOption[] {
   )
 }
 
-function weeksOf(cells: readonly CapacityCell[]): CapacityWeek[] {
+/** Hücrelerdeki haftalar (ısı haritası sütunları), tarihleriyle. */
+export function weeksOf(cells: readonly CapacityCell[]): CapacityWeek[] {
   const byWeek = new Map<number, CapacityWeek>()
   for (const cell of cells) {
     if (!byWeek.has(cell.week)) byWeek.set(cell.week, { week: cell.week, start: cell.weekStart, end: cell.weekEnd })

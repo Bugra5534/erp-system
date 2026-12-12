@@ -29,8 +29,16 @@ const CELL_HOVER: Record<CapacityStatus, string> = {
   asiri_yuk: 'hover:bg-rose-200/70 dark:hover:bg-rose-500/30',
 }
 
+/** `default`: Kapasite ekranı · `compact`: Pano makine paneli (mini ısı haritası, saat satırı gizli). */
+export type HeatmapDensity = 'default' | 'compact'
+
 const CELL_BASE =
-  'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-md px-1 py-2 text-center tabular-nums ring-inset sm:px-1.5'
+  'flex w-full flex-col items-center justify-center gap-0.5 rounded-md px-1 text-center tabular-nums ring-inset sm:px-1.5'
+
+const CELL_DENSITY: Record<HeatmapDensity, string> = {
+  default: 'min-h-14 py-2',
+  compact: 'min-h-10 py-1.5',
+}
 
 function shortRange(week: CapacityWeek): string | null {
   if (!week.start || !week.end) return null
@@ -45,10 +53,19 @@ export interface CapacityHeatmapProps {
   peakMachineCode: string | null
   /** Verilirse hücreler buton olur (Planlamacı, Yönetici: o makine-haftanın siparişleri). */
   onSelectCell?: (cell: CapacityCell) => void
+  density?: HeatmapDensity
 }
 
 /** Makine × hafta yük ısı haritası (spec §3.9): saf Tailwind tablo, hücrede yük % + simge + durum rengi. */
-export function CapacityHeatmap({ cells, machines, weeks, peakMachineCode, onSelectCell }: CapacityHeatmapProps) {
+export function CapacityHeatmap({
+  cells,
+  machines,
+  weeks,
+  peakMachineCode,
+  onSelectCell,
+  density = 'default',
+}: CapacityHeatmapProps) {
+  const compact = density === 'compact'
   const byKey = new Map(cells.map((cell) => [`${cell.machineCode}|${cell.week}`, cell]))
 
   return (
@@ -72,10 +89,13 @@ export function CapacityHeatmap({ cells, machines, weeks, peakMachineCode, onSel
                   <th
                     key={week.week}
                     scope="col"
-                    className="min-w-16 border-b border-slate-200 bg-slate-100 px-1 py-2 text-center text-xs font-medium whitespace-nowrap text-slate-600 sm:min-w-28 sm:px-1.5 sm:text-sm dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300"
+                    className={cn(
+                      'min-w-16 border-b border-slate-200 bg-slate-100 px-1 py-2 text-center text-xs font-medium whitespace-nowrap text-slate-600 sm:px-1.5 sm:text-sm dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300',
+                      compact ? 'sm:min-w-20' : 'sm:min-w-28',
+                    )}
                   >
                     <span className="block tabular-nums">{week.week}. hafta</span>
-                    {range && (
+                    {range && !compact && (
                       <span className="hidden text-xs font-normal text-slate-500 tabular-nums sm:block dark:text-slate-400">
                         {range}
                       </span>
@@ -103,7 +123,9 @@ export function CapacityHeatmap({ cells, machines, weeks, peakMachineCode, onSel
                     <span className="block font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {machine.machineCode}
                     </span>
-                    <span className="hidden text-xs text-slate-600 sm:block dark:text-slate-400">{machine.name}</span>
+                    {!compact && (
+                      <span className="hidden text-xs text-slate-600 sm:block dark:text-slate-400">{machine.name}</span>
+                    )}
                     {isPeak && (
                       <>
                         <span className="mt-1 hidden sm:block">
@@ -120,8 +142,8 @@ export function CapacityHeatmap({ cells, machines, weeks, peakMachineCode, onSel
                   {weeks.map((week) => {
                     const cell = byKey.get(`${machine.machineCode}|${week.week}`)
                     return (
-                      <td key={week.week} className="p-1 align-middle sm:p-1.5">
-                        <HeatmapCell cell={cell} onSelect={onSelectCell} />
+                      <td key={week.week} className={cn('align-middle', compact ? 'p-1' : 'p-1 sm:p-1.5')}>
+                        <HeatmapCell cell={cell} onSelect={onSelectCell} density={density} />
                       </td>
                     )
                   })}
@@ -136,10 +158,17 @@ export function CapacityHeatmap({ cells, machines, weeks, peakMachineCode, onSel
   )
 }
 
-function HeatmapCell({ cell, onSelect }: { cell?: CapacityCell; onSelect?: (cell: CapacityCell) => void }) {
+interface HeatmapCellProps {
+  cell?: CapacityCell
+  onSelect?: (cell: CapacityCell) => void
+  density: HeatmapDensity
+}
+
+function HeatmapCell({ cell, onSelect, density }: HeatmapCellProps) {
+  const base = cn(CELL_BASE, CELL_DENSITY[density])
   if (!cell) {
     return (
-      <div className={cn(CELL_BASE, 'text-slate-400 dark:text-slate-500')}>
+      <div className={cn(base, 'text-slate-400 dark:text-slate-500')}>
         <span aria-hidden="true">—</span>
         <span className="sr-only">Vardiya takviminde tanımlı değil</span>
       </div>
@@ -150,7 +179,7 @@ function HeatmapCell({ cell, onSelect }: { cell?: CapacityCell; onSelect?: (cell
     return (
       <div
         className={cn(
-          CELL_BASE,
+          base,
           'bg-slate-100 text-slate-700 ring-1 ring-slate-500/20 dark:bg-slate-500/10 dark:text-slate-300 dark:ring-slate-500/30',
         )}
       >
@@ -170,9 +199,11 @@ function HeatmapCell({ cell, onSelect }: { cell?: CapacityCell; onSelect?: (cell
           {formatPercent(cell.loadPct)}
         </span>
       </span>
-      <span className="hidden text-xs opacity-80 sm:block">
-        {formatDecimal(cell.requiredHours)} / {formatDecimal(cell.availableHours)} sa
-      </span>
+      {density === 'default' && (
+        <span className="hidden text-xs opacity-80 sm:block">
+          {formatDecimal(cell.requiredHours)} / {formatDecimal(cell.availableHours)} sa
+        </span>
+      )}
     </>
   )
 
@@ -184,7 +215,7 @@ function HeatmapCell({ cell, onSelect }: { cell?: CapacityCell; onSelect?: (cell
         aria-label={`${cell.machineCode}, ${cell.week}. hafta: yük ${formatPercent(cell.loadPct)}, ${label}. Bu makine-haftanın siparişlerini aç.`}
         title={`${label}: siparişleri göster`}
         className={cn(
-          CELL_BASE,
+          base,
           CELL_TONES[cell.status],
           CELL_HOVER[cell.status],
           'cursor-pointer transition-colors duration-150 motion-reduce:transition-none',
@@ -197,7 +228,7 @@ function HeatmapCell({ cell, onSelect }: { cell?: CapacityCell; onSelect?: (cell
   }
 
   return (
-    <div className={cn(CELL_BASE, CELL_TONES[cell.status])} title={label}>
+    <div className={cn(base, CELL_TONES[cell.status])} title={label}>
       {content}
       <span className="sr-only">{label}</span>
     </div>

@@ -7,19 +7,30 @@
 //   - İngilizce enum kodları → spec'teki Türkçe kodlar
 // Sütun adları API sözleşmesinde kesinleşecek (spec §6); her alan için bilinen aday adlar denenir.
 import {
+  KPI_FORMULAS,
+  KPI_LABELS,
+  KPI_ORDER,
+  KPI_UNITS,
   ROLES,
   type Alert,
   type AlertLevel,
   type AlertType,
   type CapacityCell,
   type CapacityStatus,
+  type DashboardResponse,
   type Item,
   type ItemType,
+  type KpiCard,
+  type KpiKey,
+  type KpiOverview,
+  type KpiValue,
+  type MachineKpiRow,
   type Order,
   type OrderStatus,
   type ProductionRecord,
   type ProductionRecordRequest,
   type ProductionRecordResult,
+  type QualityFlaggedOrder,
   type Role,
   type StockBalance,
   type StockStatus,
@@ -32,13 +43,19 @@ import {
 } from '../types/erp'
 import {
   DEFAULT_THRESHOLDS,
+  aggregateOee,
   capacityStatusOf,
+  compareBelowRop,
   computeEoq,
   computeLoadPct,
+  computeOee,
   computeScrapRatePct,
+  computeUtilizationPct,
   directionOf,
   roundTo,
+  scrapRateKpi,
   stockStatusOf,
+  weightedMeanPct,
 } from './domainRules'
 
 export type RawRow = Record<string, unknown>
@@ -575,4 +592,350 @@ export function toApiProductionRecordRequest(request: ProductionRecordRequest) {
     downtime_min: request.downtimeMin ?? null,
     order_id: request.orderId ?? null,
   }
+}
+
+// ---- KPI ----
+// Kaynaklar:
+//   - GET /api/oee        → v_oee_components (hazır): makine (veya makine-hafta) başına süreler, adetler,
+//                           A / P / Q / OEE bileşenleri
+//   - GET /api/kpi        → v_kpi_machine_week (ileride): yukarıdakine ek kullanım oranı + tesis kartları
+//   - GET /api/dashboard  → DashboardResponse (ileride)
+// Oran sütunları: `_pct` / `_percent` soneki → yüzde (72.3); soneksiz veya `_ratio` → oran (0.723).
+// `NOT_COMPUTABLE` durumu, eksik veya sayısal olmayan değer → 'hesaplanamaz' (R18).
+// Operatör alanları (operator, operator_id, operator_name…) hiçbir eşleyicide okunmaz (H8).
+
+const NOT_COMPUTABLE_CODES = new Set(['NOT_COMPUTABLE', 'NOT_CALCULABLE', 'HESAPLANAMAZ', 'N/A', 'NA'])
+
+function isNotComputable(value: unknown): boolean {
+  const text = toNullableString(value)
+  return text !== null && NOT_COMPUTABLE_CODES.has(text.toUpperCase())
+}
+
+/**
+ * Yüzde KPI değeri: önce `<ad>Pct`/`<ad>Percent` (yüzde), sonra `<ad>`/`<ad>Ratio` (oran × 100).
+ * Hiçbiri sayısal değilse null (çağıran yedek türetmeye geçer).
+ */
+function pickPct(row: RawRow, ...names: string[]): KpiValue | null {
+  for (const name of names) {
+    for (const key of [`${name}Pct`, `${name}Percent`, `${name}Percentage`]) {
+      if (isNotComputable(row[key])) return 'hesaplanamaz'
+      const pct = toNullableNumber(row[key])
+      if (pct !== null) return roundTo(pct, 1)
+    }
+    for (const key of [name, `${name}Ratio`]) {
+      if (isNotComputable(row[key])) return 'hesaplanamaz'
+      const ratio = toNullableNumber(row[key])
+      if (ratio !== null) return roundTo(ratio * 100, 1)
+    }
+  }
+  return null
+}
+
+/** Ön yüz KPI kodları ⇄ olası API kodları. */
+export const KPI_KEY_FROM_API: Record<string, KpiKey> = {
+  OEE: 'oee',
+  UTILIZATION: 'kullanim_orani',
+  UTILIZATION_RATE: 'kullanim_orani',
+  SCRAP_RATE: 'fire_orani',
+  SCRAP: 'fire_orani',
+  STOCK_TURNOVER: 'stok_devir_hizi',
+  INVENTORY_TURNOVER: 'stok_devir_hizi',
+  ON_TIME_DELIVERY: 'zamaninda_teslim',
+  OTD: 'zamaninda_teslim',
+}
+
+export function mapKpiKey(value: unknown): KpiKey | null {
+  return fromApiEnum(KPI_KEY_FROM_API, value)
+}
+
+/** Tekil KPI değeri: sayı → number; NOT_COMPUTABLE / eksik → 'hesaplanamaz'. */
+export function mapKpiValue(value: unknown, digits = 1): KpiValue {
+  if (isNotComputable(value)) return 'hesaplanamaz'
+  const number = toNullableNumber(value)
+  return number === null ? 'hesaplanamaz' : roundTo(number, digits)
+}
+
+type MachineKpiWeekRow = MachineKpiRow & { week?: number; downtimeMin?: number }
+
+/**
+ * `v_oee_components` / `v_kpi_machine_week` satırı → MachineKpiRow (+ hafta).
+ * Bileşen sütunları yoksa süre ve adetlerden spec §4.1 ile türetilir. Satır durumu
+ * NOT_COMPUTABLE ise tüm oranlar 'hesaplanamaz'.
+ */
+export function mapMachineKpiRow(raw: unknown): MachineKpiWeekRow {
+  const row = normalizeRow(raw)
+  const plannedMin = toNumber(
+    pick(row, 'plannedMin', 'plannedMinutes', 'plannedProductionMin', 'plannedProductionMinutes', 'plannedTimeMin'),
+  )
+  const runTimeMin = toNumber(pick(row, 'runTimeMin', 'runTimeMinutes', 'operatingMin', 'operatingTimeMin', 'runTime'))
+  const idealCycleTimeMin = toNumber(pick(row, 'idealCycleTimeMin', 'idealCycleMin', 'idealCycleTime'))
+  const totalUnits = toNumber(pick(row, 'totalUnits', 'totalQty', 'totalCount'))
+  const goodUnits = toNumber(pick(row, 'goodUnits', 'goodQty', 'goodCount'))
+  const downtimeMin = toNullableNumber(pick(row, 'downtimeMin', 'downtimeMinutes')) ?? undefined
+  const derived = computeOee({ plannedMin, runTimeMin, idealCycleTimeMin, totalUnits, goodUnits })
+  const rowNotComputable = isNotComputable(pick(row, 'status', 'kpiStatus', 'oeeStatus'))
+
+  const value = (api: KpiValue | null, fallback: KpiValue): KpiValue =>
+    rowNotComputable ? 'hesaplanamaz' : (api ?? fallback)
+
+  return {
+    machineCode: toNullableString(pick(row, 'machineCode', 'machine', 'code')) ?? '',
+    machineName: toNullableString(pick(row, 'machineName', 'name')) ?? undefined,
+    week: toNullableNumber(pick(row, 'week', 'weekNo', 'weekNumber', 'isoWeek')) ?? undefined,
+    plannedMin,
+    runTimeMin,
+    idealCycleTimeMin,
+    totalUnits,
+    goodUnits,
+    downtimeMin,
+    availabilityPct: value(pickPct(row, 'availability'), derived.availabilityPct),
+    performancePct: value(pickPct(row, 'performance'), derived.performancePct),
+    qualityPct: value(pickPct(row, 'quality'), derived.qualityPct),
+    oeePct: value(pickPct(row, 'oee'), derived.oeePct),
+    utilizationPct: value(
+      pickPct(row, 'utilization', 'utilisation', 'usageRate'),
+      downtimeMin !== undefined && totalUnits > 0
+        ? computeUtilizationPct(runTimeMin - downtimeMin, plannedMin)
+        : 'hesaplanamaz',
+    ),
+  }
+}
+
+/**
+ * Makine-hafta satırlarını döneme toplar: makine başına süreler ve adetler toplanır, oranlar
+ * toplamlardan yeniden hesaplanır (kullanım oranı planlı süreyle ağırlıklı). Makine başına tek satır
+ * gelirse sunucunun oranları olduğu gibi kullanılır. Makine koduna göre sıralı döner.
+ */
+export function aggregateMachineKpiRows(rows: readonly MachineKpiWeekRow[]): MachineKpiRow[] {
+  const groups = new Map<string, MachineKpiWeekRow[]>()
+  for (const row of rows) {
+    if (!row.machineCode) continue
+    const list = groups.get(row.machineCode) ?? []
+    list.push(row)
+    groups.set(row.machineCode, list)
+  }
+
+  const result: MachineKpiRow[] = []
+  for (const [machineCode, list] of groups) {
+    if (list.length === 1) {
+      const single = list[0]
+      result.push({
+        machineCode,
+        machineName: single.machineName,
+        plannedMin: single.plannedMin,
+        runTimeMin: single.runTimeMin,
+        idealCycleTimeMin: single.idealCycleTimeMin,
+        totalUnits: single.totalUnits,
+        goodUnits: single.goodUnits,
+        availabilityPct: single.availabilityPct,
+        performancePct: single.performancePct,
+        qualityPct: single.qualityPct,
+        oeePct: single.oeePct,
+        utilizationPct: single.utilizationPct,
+      })
+      continue
+    }
+    const totals = aggregateOee(list).totals
+    const plannedMin = roundTo(list.reduce((sum, r) => sum + r.plannedMin, 0), 1)
+    const runTimeMin = roundTo(list.reduce((sum, r) => sum + r.runTimeMin, 0), 1)
+    const totalUnits = list.reduce((sum, r) => sum + r.totalUnits, 0)
+    const goodUnits = list.reduce((sum, r) => sum + r.goodUnits, 0)
+    const idealCycleTimeMin =
+      totals.totalUnits > 0 ? roundTo(totals.idealRunMin / totals.totalUnits, 3) : (list[0]?.idealCycleTimeMin ?? 0)
+    const oee = computeOee({ plannedMin, runTimeMin, idealCycleTimeMin, totalUnits, goodUnits })
+    result.push({
+      machineCode,
+      machineName: list.find((r) => r.machineName)?.machineName,
+      plannedMin,
+      runTimeMin,
+      idealCycleTimeMin,
+      totalUnits,
+      goodUnits,
+      ...oee,
+      utilizationPct: weightedMeanPct(list.map((r) => ({ value: r.utilizationPct, weight: r.plannedMin }))),
+    })
+  }
+  return result.sort((a, b) => a.machineCode.localeCompare(b.machineCode, 'tr', { numeric: true }))
+}
+
+export interface KpiPeriodArg {
+  from: string
+  to: string
+}
+
+function emptyKpiCard(key: KpiKey, period: KpiPeriodArg, lastUpdated: string): KpiCard {
+  return {
+    key,
+    label: KPI_LABELS[key],
+    value: 'hesaplanamaz',
+    unit: KPI_UNITS[key],
+    formula: KPI_FORMULAS[key],
+    period: { from: period.from, to: period.to },
+    lastUpdated,
+    ...(key === 'oee' && {
+      components: { availability: 'hesaplanamaz', performance: 'hesaplanamaz', quality: 'hesaplanamaz' },
+    }),
+  }
+}
+
+/** `kpis[]` öğesi → KpiCard. Anahtar tanınmazsa null. */
+export function mapKpiCard(raw: unknown, period: KpiPeriodArg, dataAsOf: string): KpiCard | null {
+  const row = normalizeRow(raw)
+  const key = mapKpiKey(pick(row, 'key', 'code', 'kpi', 'kpiKey'))
+  if (!key) return null
+  const unit = KPI_UNITS[key]
+  const digits = unit === 'kez' ? 2 : 1
+  const status = pick(row, 'status', 'kpiStatus')
+  const rawValue = unit === '%' ? (pickPct(row, 'value') ?? 'hesaplanamaz') : mapKpiValue(pick(row, 'value'), digits)
+  const card: KpiCard = {
+    key,
+    label: KPI_LABELS[key],
+    value: isNotComputable(status) ? 'hesaplanamaz' : rawValue,
+    unit,
+    formula: toNullableString(pick(row, 'formula')) ?? KPI_FORMULAS[key],
+    period: {
+      from: toIsoDate(pick(row, 'periodFrom', 'from')) ?? period.from,
+      to: toIsoDate(pick(row, 'periodTo', 'to')) ?? period.to,
+    },
+    lastUpdated: toIsoDateTime(pick(row, 'lastUpdated', 'updatedAt', 'dataAsOf')) ?? dataAsOf,
+  }
+  if (key === 'oee') {
+    const components = normalizeRow(pick(row, 'components'))
+    const source = Object.keys(components).length > 0 ? components : row
+    const notComputable = card.value === 'hesaplanamaz' && isNotComputable(status)
+    card.components = {
+      availability: notComputable ? 'hesaplanamaz' : (pickPct(source, 'availability') ?? 'hesaplanamaz'),
+      performance: notComputable ? 'hesaplanamaz' : (pickPct(source, 'performance') ?? 'hesaplanamaz'),
+      quality: notComputable ? 'hesaplanamaz' : (pickPct(source, 'quality') ?? 'hesaplanamaz'),
+    }
+  }
+  return card
+}
+
+/**
+ * Makine satırlarından türetilebilen tesis kartları (OEE, kullanım, fire). Stok devir hızı ve
+ * zamanında teslim makine verisinden türetilemez: `extra` ile gelmezse 'hesaplanamaz' (R18).
+ */
+export function deriveKpiCards(
+  machines: readonly MachineKpiRow[],
+  period: KpiPeriodArg,
+  dataAsOf: string,
+  extra: readonly KpiCard[] = [],
+): KpiCard[] {
+  const oee = aggregateOee(machines)
+  const derived: Partial<Record<KpiKey, KpiCard>> = {
+    oee: {
+      ...emptyKpiCard('oee', period, dataAsOf),
+      value: oee.oeePct,
+      components: { availability: oee.availabilityPct, performance: oee.performancePct, quality: oee.qualityPct },
+    },
+    kullanim_orani: {
+      ...emptyKpiCard('kullanim_orani', period, dataAsOf),
+      value: weightedMeanPct(machines.map((m) => ({ value: m.utilizationPct, weight: m.plannedMin }))),
+    },
+    fire_orani: {
+      ...emptyKpiCard('fire_orani', period, dataAsOf),
+      value: scrapRateKpi(oee.totals.totalUnits, oee.totals.goodUnits),
+    },
+  }
+  return KPI_ORDER.map(
+    (key) => extra.find((card) => card.key === key) ?? derived[key] ?? emptyKpiCard(key, period, dataAsOf),
+  )
+}
+
+/** Kart listesini 5 KPI'ya tamamlar (spec sırası); eksik kart 'hesaplanamaz'. */
+export function mapKpiCards(rows: readonly unknown[], period: KpiPeriodArg, dataAsOf: string): KpiCard[] {
+  const cards = rows.map((raw) => mapKpiCard(raw, period, dataAsOf)).filter((c): c is KpiCard => c !== null)
+  return KPI_ORDER.map((key) => cards.find((card) => card.key === key) ?? emptyKpiCard(key, period, dataAsOf))
+}
+
+function asArray(value: unknown): unknown[] | null {
+  return Array.isArray(value) ? value : null
+}
+
+function dataAsOfOf(row: RawRow): string {
+  return toIsoDateTime(pick(row, 'dataAsOf', 'lastUpdated', 'generatedAt')) ?? new Date().toISOString()
+}
+
+/** `GET /api/oee` (v_oee_components) satırları → KpiOverview. Stok devir hızı / OTD 'hesaplanamaz'. */
+export function mapOeeResponse(rows: readonly unknown[], period: KpiPeriodArg): KpiOverview {
+  const dataAsOf = new Date().toISOString()
+  const machines = aggregateMachineKpiRows(rows.map(mapMachineKpiRow))
+  return { cards: deriveKpiCards(machines, period, dataAsOf), machines, period, dataAsOf }
+}
+
+/**
+ * `GET /api/kpi` yanıtı → KpiOverview. Kabul edilen biçimler:
+ *   - `[ {machine_code, week, …}, … ]`: yalnızca v_kpi_machine_week satırları
+ *   - `{ kpis|cards: [...], machines|rows: [...], data_as_of }`
+ * Gelmeyen kartlar makine satırlarından türetilir, türetilemeyenler 'hesaplanamaz'.
+ */
+export function mapKpiResponse(raw: unknown, period: KpiPeriodArg): KpiOverview {
+  const list = asArray(raw)
+  if (list) return mapOeeResponse(list, period)
+  const row = normalizeRow(raw)
+  const dataAsOf = dataAsOfOf(row)
+  const machines = aggregateMachineKpiRows(
+    (asArray(pick(row, 'machines', 'rows', 'machineRows')) ?? []).map(mapMachineKpiRow),
+  )
+  const cardRows = asArray(pick(row, 'kpis', 'cards')) ?? []
+  const apiCards = cardRows.map((c) => mapKpiCard(c, period, dataAsOf)).filter((c): c is KpiCard => c !== null)
+  return { cards: deriveKpiCards(machines, period, dataAsOf, apiCards), machines, period, dataAsOf }
+}
+
+// ---- Pano ----
+
+export function mapQualityFlaggedOrder(raw: unknown): QualityFlaggedOrder {
+  const row = normalizeRow(raw)
+  const order = mapOrder(raw)
+  const producedUnits = toNullableNumber(pick(row, 'producedUnits', 'totalUnits', 'producedQty'))
+  const scrapUnits = toNullableNumber(pick(row, 'scrapUnits', 'scrapQty'))
+  const scrapPct = pickPct(row, 'scrapRate', 'scrap')
+  return {
+    ...order,
+    flags: { ...order.flags, qualityFlag: true },
+    producedUnits: producedUnits ?? undefined,
+    scrapUnits: scrapUnits ?? undefined,
+    scrapRatePct: typeof scrapPct === 'number' ? scrapPct : undefined,
+  }
+}
+
+/**
+ * `GET /api/dashboard` → DashboardResponse. Sunucunun rolü gereği göndermediği bölüm
+ * tanımsız kalır (spec §6 madde 14); ekran ayrıca rolüne göre gizler.
+ */
+export function mapDashboardResponse(raw: unknown, period: KpiPeriodArg): DashboardResponse {
+  const row = normalizeRow(raw)
+  const dataAsOf = dataAsOfOf(row)
+  const result: DashboardResponse = { dataAsOf }
+
+  const stockRaw = pick(row, 'stock')
+  if (stockRaw) {
+    const stock = normalizeRow(stockRaw)
+    result.stock = {
+      belowRop: (asArray(pick(stock, 'belowRop', 'items', 'rows')) ?? [])
+        .map((r) => mapStockStatusRow(r))
+        .filter((r) => r.status !== 'normal')
+        .sort(compareBelowRop),
+      activeAlertCount: toNumber(pick(stock, 'activeAlertCount', 'alertCount', 'unseenAlertCount')),
+    }
+  }
+
+  const capacityRaw = pick(row, 'capacity')
+  if (capacityRaw) {
+    const capacity = normalizeRow(capacityRaw)
+    result.capacity = {
+      cells: mapMachineWeekLoad(asArray(pick(capacity, 'cells', 'rows')) ?? []),
+      peakMachineCode: toNullableString(pick(capacity, 'peakMachineCode', 'peakMachine')) ?? '',
+      activeAlertCount: toNullableNumber(pick(capacity, 'activeAlertCount', 'alertCount')) ?? undefined,
+    }
+  }
+
+  const kpis = asArray(pick(row, 'kpis', 'kpiCards'))
+  if (kpis) result.kpis = mapKpiCards(kpis, period, dataAsOf)
+
+  const flagged = asArray(pick(row, 'qualityFlaggedOrders', 'qualityOrders'))
+  if (flagged) result.qualityFlaggedOrders = flagged.map(mapQualityFlaggedOrder)
+
+  return result
 }
