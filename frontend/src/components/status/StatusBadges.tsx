@@ -22,14 +22,17 @@ import {
   ORDER_STATUS_LABELS,
   ROLE_LABELS,
   STOCK_STATUS_LABELS,
+  STOCK_TX_KIND_LABELS,
   type AlertLevel,
   type CapacityStatus,
   type OrderFlag,
   type OrderStatus,
   type Role,
   type StockStatus,
+  type StockTxKind,
 } from '../../types/erp'
 import { ROLE_ICONS } from './role-icons'
+import { STOCK_TX_KIND_ICONS } from './stock-tx-icons'
 
 interface BadgeSpec {
   tone: BadgeTone
@@ -51,6 +54,15 @@ const STOCK_STATUS_BADGES: Record<StockStatus, BadgeSpec> = {
   normal: { tone: 'emerald', icon: CircleCheck },
   dusuk_stok: { tone: 'amber', icon: TriangleAlert },
   kritik: { tone: 'rose', icon: CircleAlert },
+}
+
+/** Stok hareket türü: giren hareketler sky, çıkanlar slate, düzeltme (ters kayıt) amber. */
+const STOCK_TX_KIND_BADGES: Record<StockTxKind, BadgeSpec> = {
+  giris: { tone: 'sky', icon: STOCK_TX_KIND_ICONS.giris },
+  mamul_girisi: { tone: 'sky', icon: STOCK_TX_KIND_ICONS.mamul_girisi },
+  cikis: { tone: 'slate', icon: STOCK_TX_KIND_ICONS.cikis },
+  teslim: { tone: 'slate', icon: STOCK_TX_KIND_ICONS.teslim },
+  ters_kayit: { tone: 'amber', icon: STOCK_TX_KIND_ICONS.ters_kayit },
 }
 
 const CAPACITY_STATUS_BADGES: Record<CapacityStatus, BadgeSpec> = {
@@ -85,6 +97,15 @@ export function StockStatusBadge({ status }: { status: StockStatus }) {
   return (
     <Badge tone={tone} icon={icon}>
       {STOCK_STATUS_LABELS[status]}
+    </Badge>
+  )
+}
+
+export function StockTxKindBadge({ kind }: { kind: StockTxKind }) {
+  const { tone, icon } = STOCK_TX_KIND_BADGES[kind]
+  return (
+    <Badge tone={tone} icon={icon}>
+      {STOCK_TX_KIND_LABELS[kind]}
     </Badge>
   )
 }

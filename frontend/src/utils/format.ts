@@ -1,5 +1,10 @@
 // Biçim kuralları: docs/erp-spec.md §3 "Ortak UI kuralları".
 // Ondalık virgül, binlik ayırıcı nokta, tarih gg.aa.yyyy (tr-TR).
+// - Yüzdeler 1 ondalık (%72,3)
+// - ROP ve stok devir hızı 2 ondalık (60,82)
+// - Adetler tam sayı; ondalıklı birimlerde (kg, m…) en fazla 2 ondalık
+
+// ---- Tarih ----
 
 const dateFormatter = new Intl.DateTimeFormat('tr-TR', {
   day: '2-digit',
@@ -18,7 +23,7 @@ const dateTimeFormatter = new Intl.DateTimeFormat('tr-TR', {
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /** "2026-12-12" yerel tarih olarak, diğer ISO dizeleri Date olarak çözülür. */
-function parseIso(iso: string): Date {
+export function parseIso(iso: string): Date {
   const match = DATE_ONLY.exec(iso)
   if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
   return new Date(iso)
@@ -32,6 +37,11 @@ export function toIsoDate(date: Date): string {
   return `${y}-${m}-${d}`
 }
 
+/** Bugünün tarihi "yyyy-aa-gg" (yerel saat). */
+export function todayIso(): string {
+  return toIsoDate(new Date())
+}
+
 /** gg.aa.yyyy */
 export function formatDate(iso: string): string {
   return dateFormatter.format(parseIso(iso))
@@ -41,6 +51,8 @@ export function formatDate(iso: string): string {
 export function formatDateTime(iso: string): string {
   return dateTimeFormatter.format(parseIso(iso))
 }
+
+// ---- Sayı ----
 
 const integerFormatter = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 })
 const fixed2Formatter = new Intl.NumberFormat('tr-TR', {
@@ -59,17 +71,60 @@ export function formatInteger(value: number): string {
   return integerFormatter.format(value)
 }
 
-/** ROP ve stok devir hızı: tam 2 ondalık (60,82). */
+/** Tam 2 ondalık (60,82). */
 export function formatFixed2(value: number): string {
   return fixed2Formatter.format(value)
 }
 
-/** Ondalıklı birimler (kg, m…): en fazla 2 ondalık. */
-export function formatQuantity(value: number): string {
+/** ROP: her zaman 2 ondalık (spec §3.3, R2). */
+export function formatRop(value: number): string {
+  return formatFixed2(value)
+}
+
+/** En fazla 2 ondalık (18,5 · 141,7). */
+export function formatDecimal(value: number): string {
   return upTo2Formatter.format(value)
 }
 
 /** Yüzde değeri (ör. 72.3) → "%72,3". */
 export function formatPercent(pct: number): string {
   return percentFormatter.format(pct / 100)
+}
+
+// ---- Miktar + birim ----
+
+/** Tam sayı olarak sayılan birimler. API birim listesi netleşince genişletilir (spec §6.7). */
+const COUNT_UNITS = new Set(['adet'])
+
+export function isCountUnit(unit: string): boolean {
+  return COUNT_UNITS.has(unit.toLocaleLowerCase('tr-TR'))
+}
+
+/** Adet birimlerinde tam sayı, diğer birimlerde en fazla 2 ondalık. */
+export function formatQuantity(value: number, unit: string): string {
+  return isCountUnit(unit) ? formatInteger(value) : formatDecimal(value)
+}
+
+/** "48 adet" · "18,5 kg" */
+export function formatQuantityWithUnit(value: number, unit: string): string {
+  return `${formatQuantity(value, unit)} ${unit}`
+}
+
+/** Stok hareketinin yönüyle: "+25 adet" · "−12,5 kg" (eksi işareti U+2212). */
+export function formatSignedQuantity(value: number, unit: string, direction: 1 | -1): string {
+  return `${direction === 1 ? '+' : '−'}${formatQuantityWithUnit(value, unit)}`
+}
+
+// ---- Giriş ayrıştırma ----
+
+const DECIMAL_INPUT = /^\d+(?:[.,]\d{1,2})?$/
+
+/**
+ * Formdaki sayı metnini çözer: "12,5" ve "12.5" kabul edilir, en fazla 2 ondalık.
+ * Geçersizse `null`.
+ */
+export function parseDecimalInput(text: string): number | null {
+  const trimmed = text.trim()
+  if (!DECIMAL_INPUT.test(trimmed)) return null
+  return Number(trimmed.replace(',', '.'))
 }

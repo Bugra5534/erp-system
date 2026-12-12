@@ -28,6 +28,14 @@ export interface LoginRequest {
 }
 
 // ---- Ana veri ----
+/** Kalem tipi (spec §6.7). API: RAW → malzeme, FINISHED → mamul. */
+export type ItemType = 'malzeme' | 'mamul'
+
+export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
+  malzeme: 'Malzeme',
+  mamul: 'Mamul',
+}
+
 export interface Item {
   itemCode: string // "ITM001"
   name: string
@@ -38,6 +46,11 @@ export interface Item {
   leadTimeDays: number // L, gün
   serviceLevel: number // 0.95 → z = 1.65
   rop: number // sunucuda hesaplanır, salt-okunur
+  // API (spec §6.7): kalem tipi, birim değer ve EOQ girdileri
+  itemType?: ItemType
+  unitCost?: number // birim değer (TL), stok devir hızı için
+  orderCost?: number // S: sipariş başına maliyet (TL)
+  holdingCostPerYear?: number // H: birim başına yıllık elde tutma maliyeti (TL)
 }
 
 export interface BomLine {
@@ -112,6 +125,52 @@ export interface StockBalance {
   suggestedOrderQty?: number // EOQ (R15)
   lastTxBy?: string
   lastTxAt?: string
+  itemType?: ItemType
+  /** Açık düşük stok uyarısının zamanı (ROP Altındaki Kalemler, spec §3.6). */
+  alertAt?: string
+}
+
+/** Hareketin bakiyeye etkisi: +1 artırır, −1 azaltır. Sunucu/servis katmanı belirler. */
+export type StockTxDirection = 1 | -1
+
+/** Stok İşlem Defteri satırı (spec §3.5): işlem + kalem bilgisi. */
+export interface StockTxRow extends StockTx {
+  itemName: string
+  unit: string
+  direction: StockTxDirection
+  /** Bu kaydı düzelten ters kaydın id'si; varsa yeniden ters kayıt alınamaz. */
+  reversedByTxId?: string
+}
+
+export interface StockTxFilter {
+  from?: string // yyyy-aa-gg, işlem tarihi
+  to?: string
+  /** Kalem kodu veya adında geçen metin. */
+  itemQuery?: string
+  kind?: StockTxKind
+}
+
+/** Kaydetmeden önce sunucudan gelen bakiye önizlemesi (spec §3.4, §6 madde 4). */
+export interface StockTxPreview {
+  itemCode: string
+  unit: string
+  rop: number
+  currentBalance: number
+  newBalance: number
+  currentStatus: StockStatus
+  newStatus: StockStatus
+}
+
+/** Uyarının bu kayıtla oluşturulduğunu mu, düzeyinin mi yükseldiğini belirtir. */
+export type AlertChange = 'created' | 'escalated'
+
+/** `POST /api/stock-tx` yanıtı + ekranda gösterilen ek alanlar. */
+export interface StockTxResult extends StockTxResponse {
+  tx: StockTx
+  unit: string
+  rop: number
+  status: StockStatus
+  alertChange: AlertChange | null
 }
 
 // ---- Sipariş ----

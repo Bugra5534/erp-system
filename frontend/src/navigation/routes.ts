@@ -331,3 +331,8 @@ export function canAccessPath(role: Role, path: string): boolean {
   const route = APP_ROUTES.find((r) => r.path === path)
   return route ? route.roles.includes(role) : false
 }
+
+/** Kalem filtreli Stok İşlem Defteri bağlantısı (spec §3.3 "satırdan İşlem Defteri'ne git"). */
+export function stockLedgerPath(itemCode: string): string {
+  return `/stok/islemler?kalem=${encodeURIComponent(itemCode)}`
+}

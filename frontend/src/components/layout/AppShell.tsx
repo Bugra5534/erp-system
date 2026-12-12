@@ -70,7 +70,7 @@ export function AppShell() {
           collapsed ? 'lg:w-16' : 'lg:w-64',
         )}
       >
-        <div className="flex-1 overflow-x-hidden overflow-y-auto px-2 py-4">
+        <div className="scrollbar-subtle flex-1 overflow-x-hidden overflow-y-auto px-2 py-4">
           <SidebarNav collapsed={collapsed} />
         </div>
         <div className="border-t border-slate-200 p-2 dark:border-slate-800">
@@ -115,7 +115,7 @@ export function AppShell() {
         <main
           id="ana-icerik"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 focus:outline-none md:px-6 lg:px-8"
+          className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-6 pb-8 focus:outline-none md:px-6 md:pt-8 lg:px-8"
         >
           <Outlet />
         </main>

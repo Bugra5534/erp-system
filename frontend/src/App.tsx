@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { PublicOnly, RequireAuth, RequireRole } from './auth/guards'
 import { AuthProvider } from './context/AuthProvider'
+import { ErpDataProvider } from './context/ErpDataContext'
 import { PeriodProvider } from './context/PeriodProvider'
 import { ThemeProvider } from './context/ThemeProvider'
 import { APP_ROUTES, type AppRoute } from './navigation/routes'
@@ -10,12 +11,24 @@ import { LoginPage } from './pages/LoginPage'
 import { OrderDetailPage } from './pages/OrderDetailPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { UnauthorizedPage } from './pages/UnauthorizedPage'
+import { BelowRopPage } from './pages/stock/BelowRopPage'
+import { StockBalancesPage } from './pages/stock/StockBalancesPage'
+import { StockLedgerPage } from './pages/stock/StockLedgerPage'
+import { StockTxNewPage } from './pages/stock/StockTxNewPage'
 
 /** Route için gösterilecek sayfa. Modül ekranları yazıldıkça buraya eklenir. */
 function pageFor(route: AppRoute) {
   switch (route.path) {
     case '/pano':
       return <DashboardPage route={route} />
+    case '/stok':
+      return <StockBalancesPage route={route} />
+    case '/stok/rop-alti':
+      return <BelowRopPage route={route} />
+    case '/stok/islem/yeni':
+      return <StockTxNewPage route={route} />
+    case '/stok/islemler':
+      return <StockLedgerPage route={route} />
     case '/siparisler/:id':
       return <OrderDetailPage route={route} />
     default:
@@ -28,36 +41,38 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider>
         <PeriodProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route
-                path="/giris"
-                element={
-                  <PublicOnly>
-                    <LoginPage />
-                  </PublicOnly>
-                }
-              />
-              <Route
-                element={
-                  <RequireAuth>
-                    <AppShell />
-                  </RequireAuth>
-                }
-              >
-                <Route path="/" element={<Navigate to="/pano" replace />} />
-                <Route path="/yetkisiz" element={<UnauthorizedPage />} />
-                {APP_ROUTES.map((route) => (
-                  <Route
-                    key={route.path}
-                    path={route.path}
-                    element={<RequireRole roles={route.roles}>{pageFor(route)}</RequireRole>}
-                  />
-                ))}
-                <Route path="*" element={<Navigate to="/pano" replace />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
+          <ErpDataProvider>
+            <BrowserRouter>
+              <Routes>
+                <Route
+                  path="/giris"
+                  element={
+                    <PublicOnly>
+                      <LoginPage />
+                    </PublicOnly>
+                  }
+                />
+                <Route
+                  element={
+                    <RequireAuth>
+                      <AppShell />
+                    </RequireAuth>
+                  }
+                >
+                  <Route path="/" element={<Navigate to="/pano" replace />} />
+                  <Route path="/yetkisiz" element={<UnauthorizedPage />} />
+                  {APP_ROUTES.map((route) => (
+                    <Route
+                      key={route.path}
+                      path={route.path}
+                      element={<RequireRole roles={route.roles}>{pageFor(route)}</RequireRole>}
+                    />
+                  ))}
+                  <Route path="*" element={<Navigate to="/pano" replace />} />
+                </Route>
+              </Routes>
+            </BrowserRouter>
+          </ErpDataProvider>
         </PeriodProvider>
       </AuthProvider>
     </ThemeProvider>

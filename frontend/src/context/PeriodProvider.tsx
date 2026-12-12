@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { toIsoDate } from '../lib/format'
+import { toIsoDate } from '../utils/format'
 import { PeriodContext, type Period } from './period-context'
 
 function currentMonthToDate(): Period {

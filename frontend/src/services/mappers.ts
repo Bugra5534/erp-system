@@ -1,0 +1,445 @@
+// Laravel `SqlServerService` çıktısını ön yüz tiplerine (src/types/erp.ts) dönüştürür.
+// SQL Server sürücüsü değerleri çoğunlukla metin döndürür:
+//   - "NULL" veya boş metin → null
+//   - "60.82" gibi sayısal metinler → number
+//   - "2026-12-12 14:03:22.000" → ISO 8601
+//   - snake_case sütun adları → camelCase
+//   - İngilizce enum kodları → spec'teki Türkçe kodlar
+// Sütun adları API sözleşmesinde kesinleşecek (spec §6); her alan için bilinen aday adlar denenir.
+import {
+  ROLES,
+  type Alert,
+  type AlertLevel,
+  type AlertType,
+  type CapacityStatus,
+  type Item,
+  type ItemType,
+  type Order,
+  type OrderStatus,
+  type Role,
+  type StockBalance,
+  type StockStatus,
+  type StockTx,
+  type StockTxKind,
+  type StockTxPreview,
+  type StockTxRequest,
+  type StockTxResult,
+  type StockTxRow,
+} from '../types/erp'
+import { computeEoq, directionOf, stockStatusOf } from './domainRules'
+
+export type RawRow = Record<string, unknown>
+
+// ---- İlkel dönüşümler ----
+
+/** `null`, `undefined`, "NULL", "null" ve boş/boşluk metin → true */
+export function isNullish(value: unknown): boolean {
+  if (value === null || value === undefined) return true
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return trimmed === '' || trimmed.toUpperCase() === 'NULL'
+  }
+  return false
+}
+
+export function toNullableString(value: unknown): string | null {
+  if (isNullish(value)) return null
+  return String(value).trim()
+}
+
+const NUMERIC = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
+/** Sayı veya sayısal metin → number. "1234,5" (virgüllü) de kabul edilir. */
+export function toNullableNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (isNullish(value) || typeof value !== 'string') return null
+  let text = value.trim()
+  if (!NUMERIC.test(text) && /^[+-]?\d+,\d+$/.test(text)) text = text.replace(',', '.')
+  if (!NUMERIC.test(text)) return null
+  const parsed = Number(text)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+export function toNumber(value: unknown, fallback = 0): number {
+  return toNullableNumber(value) ?? fallback
+}
+
+export function toBoolean(value: unknown): boolean {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  const text = toNullableString(value)?.toLowerCase()
+  return text === '1' || text === 'true' || text === 'yes'
+}
+
+const SQL_DATETIME = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+/** "2026-12-12 14:03:22.000" → "2026-12-12T14:03:22" (saat dilimi varsa korunur). */
+export function toIsoDateTime(value: unknown): string | null {
+  const text = toNullableString(value)
+  if (!text) return null
+  if (DATE_ONLY.test(text)) return text
+  const match = SQL_DATETIME.exec(text)
+  if (match) return `${match[1]}T${match[2]}${match[3] ?? ''}`
+  return text
+}
+
+/** "2026-12-12 00:00:00.000" → "2026-12-12" */
+export function toIsoDate(value: unknown): string | null {
+  const iso = toIsoDateTime(value)
+  return iso ? iso.slice(0, 10) : null
+}
+
+export function snakeToCamel(key: string): string {
+  return key.replace(/[_-]+([a-zA-Z0-9])/g, (_, char: string) => char.toUpperCase())
+}
+
+export function camelToSnake(key: string): string {
+  return key.replace(/[A-Z]/g, (char) => `_${char.toLowerCase()}`)
+}
+
+/** Anahtarları camelCase yapar ve "NULL"/boş metinleri null'a çevirir (sığ). */
+export function normalizeRow(raw: unknown): RawRow {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {}
+  const row: RawRow = {}
+  for (const [key, value] of Object.entries(raw)) {
+    row[snakeToCamel(key)] = isNullish(value) ? null : value
+  }
+  return row
+}
+
+/** Aday alan adlarından ilk dolu olanı döndürür (camelCase). */
+function pick(row: RawRow, ...keys: string[]): unknown {
+  for (const key of keys) {
+    const value = row[key]
+    if (value !== null && value !== undefined) return value
+  }
+  return null
+}
+
+// ---- Enum eşlemeleri (API ⇄ ön yüz) ----
+
+function invert<K extends string, V extends string>(map: Record<K, V>): Record<V, K> {
+  return Object.fromEntries(Object.entries(map).map(([k, v]) => [v, k])) as Record<V, K>
+}
+
+/**
+ * İngilizce API kodunu ön yüz koduna çevirir. Arka uç zaten ön yüz kodunu
+ * gönderiyorsa olduğu gibi kabul edilir. Bilinmeyen değer → null.
+ */
+function fromApiEnum<T extends string>(map: Record<string, T>, value: unknown): T | null {
+  const text = toNullableString(value)
+  if (!text) return null
+  const mapped = map[text.toUpperCase()]
+  if (mapped) return mapped
+  return (Object.values(map) as string[]).includes(text) ? (text as T) : null
+}
+
+export const ITEM_TYPE_FROM_API: Record<string, ItemType> = {
+  RAW: 'malzeme',
+  FINISHED: 'mamul',
+}
+export const ITEM_TYPE_TO_API = invert(ITEM_TYPE_FROM_API)
+
+export const ORDER_STATUS_FROM_API: Record<string, OrderStatus> = {
+  PENDING_DECISION: 'KARAR_BEKLIYOR',
+  APPROVED: 'ONAYLANDI',
+  ON_HOLD: 'BEKLEMEDE',
+  CANCELLED: 'IPTAL',
+  RELEASED: 'URETIME_VERILDI',
+  IN_PRODUCTION: 'URETIMDE',
+  IN_STOCK: 'STOKTA',
+  DELIVERED: 'TESLIM_EDILDI',
+}
+export const ORDER_STATUS_TO_API = invert(ORDER_STATUS_FROM_API)
+
+/** NOT_COMPUTABLE: kullanılabilir saat yok → "Hesaplanamaz" badge'i (R18). */
+export type MappedCapacityStatus = CapacityStatus | 'hesaplanamaz'
+
+export const CAPACITY_STATUS_FROM_API: Record<string, MappedCapacityStatus> = {
+  OK: 'normal',
+  WARNING: 'yuk_uyarisi',
+  OVERLOAD: 'asiri_yuk',
+  NOT_COMPUTABLE: 'hesaplanamaz',
+}
+
+export const ROLE_FROM_API: Record<string, Role> = {
+  MANAGER: 'yonetici',
+  PLANNER: 'planlamaci',
+  CLERK: 'depo_sorumlusu',
+  SUPERVISOR: 'vardiya_amiri',
+}
+export const ROLE_TO_API = invert(ROLE_FROM_API)
+
+/** v_stock_status.status için bilinen yazımlar. */
+export const STOCK_STATUS_FROM_API: Record<string, StockStatus> = {
+  OK: 'normal',
+  NORMAL: 'normal',
+  LOW: 'dusuk_stok',
+  LOW_STOCK: 'dusuk_stok',
+  WARNING: 'dusuk_stok',
+  CRITICAL: 'kritik',
+  OUT_OF_STOCK: 'kritik',
+}
+
+/** API: kesin liste (spec §6 madde 5). Tek yerden değiştirilecek biçimde tutulur. */
+export const STOCK_TX_KIND_FROM_API: Record<string, StockTxKind> = {
+  RECEIPT: 'giris',
+  IN: 'giris',
+  ISSUE: 'cikis',
+  OUT: 'cikis',
+  FINISHED_RECEIPT: 'mamul_girisi',
+  FINISHED_IN: 'mamul_girisi',
+  DELIVERY: 'teslim',
+  REVERSAL: 'ters_kayit',
+}
+export const STOCK_TX_KIND_TO_API: Record<StockTxKind, string> = {
+  giris: 'RECEIPT',
+  cikis: 'ISSUE',
+  mamul_girisi: 'FINISHED_RECEIPT',
+  teslim: 'DELIVERY',
+  ters_kayit: 'REVERSAL',
+}
+
+export const ALERT_TYPE_FROM_API: Record<string, AlertType> = {
+  LOW_STOCK: 'dusuk_stok',
+  CAPACITY: 'kapasite',
+  QUALITY: 'kalite',
+}
+export const ALERT_LEVEL_FROM_API: Record<string, AlertLevel> = {
+  WARNING: 'uyari',
+  CRITICAL: 'kritik',
+}
+
+export function mapItemType(value: unknown): ItemType | undefined {
+  return fromApiEnum(ITEM_TYPE_FROM_API, value) ?? undefined
+}
+export function mapOrderStatus(value: unknown): OrderStatus | null {
+  return fromApiEnum(ORDER_STATUS_FROM_API, value)
+}
+export function mapCapacityStatus(value: unknown): MappedCapacityStatus {
+  return fromApiEnum(CAPACITY_STATUS_FROM_API, value) ?? 'hesaplanamaz'
+}
+export function mapRole(value: unknown): Role | null {
+  const role = fromApiEnum(ROLE_FROM_API, value)
+  return role && ROLES.includes(role) ? role : null
+}
+export function mapStockStatus(value: unknown): StockStatus | null {
+  return fromApiEnum(STOCK_STATUS_FROM_API, value)
+}
+export function mapStockTxKind(value: unknown): StockTxKind | null {
+  return fromApiEnum(STOCK_TX_KIND_FROM_API, value)
+}
+
+// ---- Satır eşleyiciler ----
+
+/** `GET /api/items` satırı → Item */
+export function mapItem(raw: unknown): Item {
+  const row = normalizeRow(raw)
+  return {
+    itemCode: toNullableString(pick(row, 'itemCode', 'code')) ?? '',
+    name: toNullableString(pick(row, 'itemName', 'name')) ?? '',
+    unit: toNullableString(pick(row, 'unit', 'unitName')) ?? '',
+    openingBalance: toNumber(pick(row, 'openingBalance')),
+    avgDailyDemand: toNumber(pick(row, 'avgDailyDemand', 'dailyDemand')),
+    demandStdDev: toNumber(pick(row, 'demandStdDev', 'demandStddev', 'sigmaD')),
+    leadTimeDays: toNumber(pick(row, 'leadTimeDays', 'leadTime')),
+    serviceLevel: toNumber(pick(row, 'serviceLevel'), 0.95),
+    rop: toNumber(pick(row, 'rop', 'reorderPoint')),
+    itemType: mapItemType(pick(row, 'itemType', 'type')),
+    unitCost: toNullableNumber(pick(row, 'unitCost', 'unitValue')) ?? undefined,
+    orderCost: toNullableNumber(pick(row, 'orderCost')) ?? undefined,
+    holdingCostPerYear: toNullableNumber(pick(row, 'holdingCost', 'holdingCostPerYear')) ?? undefined,
+  }
+}
+
+/**
+ * `v_stock_status` satırı → StockBalance. Görünümde olmayan ad/birim/EOQ alanları
+ * kalem ana verisinden tamamlanır; durum sütunu yoksa spec §4.2 kuralıyla türetilir.
+ */
+export function mapStockStatusRow(raw: unknown, item?: Item): StockBalance {
+  const row = normalizeRow(raw)
+  const itemCode = toNullableString(pick(row, 'itemCode', 'code')) ?? item?.itemCode ?? ''
+  const unit = toNullableString(pick(row, 'unit', 'unitName')) ?? item?.unit ?? ''
+  const balance = toNumber(pick(row, 'balance', 'currentBalance', 'stockBalance', 'qtyOnHand'))
+  const rop = toNullableNumber(pick(row, 'rop', 'reorderPoint')) ?? item?.rop ?? 0
+  const status =
+    mapStockStatus(pick(row, 'status', 'stockStatus', 'ropStatus')) ?? stockStatusOf(balance, rop)
+
+  const apiEoq = toNullableNumber(pick(row, 'eoq', 'suggestedOrderQty', 'suggestedQty'))
+  const fallbackEoq = item
+    ? computeEoq({
+        avgDailyDemand: item.avgDailyDemand,
+        unit,
+        orderCost: item.orderCost,
+        holdingCostPerYear: item.holdingCostPerYear,
+      })
+    : undefined
+
+  return {
+    itemCode,
+    name: toNullableString(pick(row, 'itemName', 'name')) ?? item?.name ?? itemCode,
+    unit,
+    balance,
+    rop,
+    status,
+    // EOQ yalnızca bakiye ≤ ROP iken gösterilir (spec §3.3, R15)
+    suggestedOrderQty: status === 'normal' ? undefined : (apiEoq ?? fallbackEoq),
+    lastTxBy: toNullableString(pick(row, 'lastTxBy', 'lastTransactionBy', 'lastUser')) ?? undefined,
+    lastTxAt:
+      toIsoDateTime(pick(row, 'lastTxAt', 'lastTransactionAt', 'lastTxDate')) ?? undefined,
+    itemType: mapItemType(pick(row, 'itemType', 'type')) ?? item?.itemType,
+    alertAt: toIsoDateTime(pick(row, 'alertAt', 'lastAlertAt')) ?? undefined,
+  }
+}
+
+/** `GET /api/stock` + `GET /api/items` → StockBalance[] */
+export function mapStockRows(rows: readonly unknown[], items: readonly Item[]): StockBalance[] {
+  const byCode = new Map(items.map((item) => [item.itemCode, item]))
+  return rows.map((raw) => {
+    const code = toNullableString(pick(normalizeRow(raw), 'itemCode', 'code')) ?? ''
+    return mapStockStatusRow(raw, byCode.get(code))
+  })
+}
+
+export function mapStockTx(raw: unknown): StockTx {
+  const row = normalizeRow(raw)
+  return {
+    id: toNullableString(pick(row, 'id', 'txId')) ?? '',
+    itemCode: toNullableString(pick(row, 'itemCode', 'code')) ?? '',
+    qty: Math.abs(toNumber(pick(row, 'qty', 'quantity'))),
+    kind: mapStockTxKind(pick(row, 'kind', 'txType', 'type')) ?? 'giris',
+    date: toIsoDate(pick(row, 'date', 'txDate')) ?? '',
+    orderId: toNullableString(pick(row, 'orderId', 'orderNo')) ?? undefined,
+    deliveredAt: toIsoDate(pick(row, 'deliveredAt')) ?? undefined,
+    reversesTxId: toNullableString(pick(row, 'reversesTxId', 'reversalOf')) ?? undefined,
+    createdBy: toNullableString(pick(row, 'createdBy', 'userName', 'username')) ?? '',
+    createdAt: toIsoDateTime(pick(row, 'createdAt')) ?? '',
+  }
+}
+
+/**
+ * İşlem defteri satırları. Yön: önce `direction`/`sign` sütunu, sonra işaretli miktar,
+ * en son işlem türü (ters kayıtta düzelttiği kaydın tersi).
+ */
+export function mapStockTxRows(rows: readonly unknown[], items: readonly Item[]): StockTxRow[] {
+  const byCode = new Map(items.map((item) => [item.itemCode, item]))
+  const txs = rows.map((raw) => {
+    const row = normalizeRow(raw)
+    const tx = mapStockTx(raw)
+    const explicit = toNullableNumber(pick(row, 'direction', 'sign'))
+    const signedQty = toNullableNumber(pick(row, 'qty', 'quantity'))
+    return {
+      tx,
+      row,
+      explicit: explicit === null ? null : explicit < 0 ? -1 : 1,
+      negative: signedQty !== null && signedQty < 0,
+    }
+  })
+  const byId = new Map(txs.map((entry) => [entry.tx.id, entry.tx]))
+  const reversedBy = new Map<string, string>()
+  for (const { tx } of txs) if (tx.reversesTxId) reversedBy.set(tx.reversesTxId, tx.id)
+
+  return txs.map(({ tx, row, explicit, negative }) => {
+    const item = byCode.get(tx.itemCode)
+    const direction =
+      explicit ??
+      (negative ? -1 : directionOf(tx.kind, tx.reversesTxId ? byId.get(tx.reversesTxId)?.kind : undefined))
+    return {
+      ...tx,
+      itemName: toNullableString(pick(row, 'itemName', 'name')) ?? item?.name ?? tx.itemCode,
+      unit: toNullableString(pick(row, 'unit')) ?? item?.unit ?? '',
+      direction: direction as 1 | -1,
+      reversedByTxId: reversedBy.get(tx.id),
+    }
+  })
+}
+
+export function mapAlert(raw: unknown): Alert {
+  const row = normalizeRow(raw)
+  return {
+    id: toNullableString(pick(row, 'id', 'alertId')) ?? '',
+    type: fromApiEnum(ALERT_TYPE_FROM_API, pick(row, 'type', 'alertType')) ?? 'dusuk_stok',
+    level: fromApiEnum(ALERT_LEVEL_FROM_API, pick(row, 'level', 'severity')) ?? 'uyari',
+    itemCode: toNullableString(pick(row, 'itemCode')) ?? undefined,
+    machineCode: toNullableString(pick(row, 'machineCode')) ?? undefined,
+    week: toNullableNumber(pick(row, 'week')) ?? undefined,
+    orderId: toNullableString(pick(row, 'orderId', 'orderNo')) ?? undefined,
+    message: toNullableString(pick(row, 'message')) ?? '',
+    createdAt: toIsoDateTime(pick(row, 'createdAt')) ?? '',
+    seen: toBoolean(pick(row, 'seen', 'isSeen')),
+    seenBy: toNullableString(pick(row, 'seenBy')) ?? undefined,
+    seenAt: toIsoDateTime(pick(row, 'seenAt')) ?? undefined,
+  }
+}
+
+export function mapOrder(raw: unknown): Order {
+  const row = normalizeRow(raw)
+  return {
+    id: toNullableString(pick(row, 'id', 'orderNo', 'orderId')) ?? '',
+    productCode: toNullableString(pick(row, 'productCode', 'itemCode')) ?? '',
+    qty: toNumber(pick(row, 'qty', 'quantity')),
+    dueDate: toIsoDate(pick(row, 'dueDate')) ?? '',
+    machineCode: toNullableString(pick(row, 'machineCode')) ?? '',
+    week: toNumber(pick(row, 'week')),
+    status: mapOrderStatus(pick(row, 'status')) ?? 'ONAYLANDI',
+    flags: {
+      materialShort: toBoolean(pick(row, 'materialShort', 'flagMaterialShort')),
+      capacityWarning: toBoolean(pick(row, 'capacityWarning', 'flagCapacityWarning')),
+      overload: toBoolean(pick(row, 'overload', 'flagOverload')),
+      qualityFlag: toBoolean(pick(row, 'qualityFlag', 'flagQuality')),
+    },
+    deliveredAt: toIsoDate(pick(row, 'deliveredAt')) ?? undefined,
+  }
+}
+
+export function mapStockTxPreview(raw: unknown): StockTxPreview {
+  const row = normalizeRow(raw)
+  const rop = toNumber(pick(row, 'rop', 'reorderPoint'))
+  const currentBalance = toNumber(pick(row, 'currentBalance', 'balance'))
+  const newBalance = toNumber(pick(row, 'newBalance'))
+  return {
+    itemCode: toNullableString(pick(row, 'itemCode')) ?? '',
+    unit: toNullableString(pick(row, 'unit')) ?? '',
+    rop,
+    currentBalance,
+    newBalance,
+    currentStatus: mapStockStatus(pick(row, 'currentStatus')) ?? stockStatusOf(currentBalance, rop),
+    newStatus: mapStockStatus(pick(row, 'newStatus')) ?? stockStatusOf(newBalance, rop),
+  }
+}
+
+/** `POST /api/stock-tx` yanıtı `{ newBalance, alert, tx? }` → StockTxResult */
+export function mapStockTxResult(raw: unknown, request: StockTxRequest, item?: Item): StockTxResult {
+  const row = normalizeRow(raw)
+  const newBalance = toNumber(pick(row, 'newBalance', 'balance'))
+  const rop = toNullableNumber(pick(row, 'rop')) ?? item?.rop ?? 0
+  const alertRaw = pick(row, 'alert')
+  const alert = alertRaw ? mapAlert(alertRaw) : null
+  const txRaw = pick(row, 'tx', 'transaction')
+  const tx: StockTx = txRaw
+    ? mapStockTx(txRaw)
+    : { ...request, id: toNullableString(pick(row, 'id', 'txId')) ?? '', createdBy: '', createdAt: '' }
+  return {
+    newBalance,
+    alert,
+    tx,
+    unit: toNullableString(pick(row, 'unit')) ?? item?.unit ?? '',
+    rop,
+    status: mapStockStatus(pick(row, 'status')) ?? stockStatusOf(newBalance, rop),
+    alertChange: alert ? (toNullableString(pick(row, 'alertChange')) === 'escalated' ? 'escalated' : 'created') : null,
+  }
+}
+
+/** Ön yüz isteği → Laravel gövdesi (snake_case + İngilizce enum). */
+export function toApiStockTxRequest(request: StockTxRequest & { reversesTxId?: string }) {
+  return {
+    item_code: request.itemCode,
+    qty: request.qty,
+    kind: STOCK_TX_KIND_TO_API[request.kind],
+    date: request.date,
+    order_id: request.orderId ?? null,
+    delivered_at: request.deliveredAt ?? null,
+    reverses_tx_id: request.reversesTxId ?? null,
+  }
+}

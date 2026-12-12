@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Clock } from 'lucide-react'
 import { usePeriod } from '../../context/period-context'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime } from '../../utils/format'
 import { Input } from '../ui/Input'
 
 /** Üst çubuktaki dönem seçici (Başlangıç / Bitiş). */
