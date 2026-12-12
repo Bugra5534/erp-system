@@ -14,3 +14,4 @@ Route::get('/alerts', [StockController::class, 'alerts']);
 Route::get('/production-orders', [ProductionController::class, 'orders']);
 Route::get('/machines', [ProductionController::class, 'machines']);
 Route::get('/oee', [ProductionController::class, 'oee']);
+Route::get('/kpi-machine-week', [ProductionController::class, 'kpiMachineWeek']);
