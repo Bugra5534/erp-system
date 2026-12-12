@@ -1,0 +1,65 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { PublicOnly, RequireAuth, RequireRole } from './auth/guards'
+import { AuthProvider } from './context/AuthProvider'
+import { PeriodProvider } from './context/PeriodProvider'
+import { ThemeProvider } from './context/ThemeProvider'
+import { APP_ROUTES, type AppRoute } from './navigation/routes'
+import { AppShell } from './components/layout/AppShell'
+import { DashboardPage } from './pages/DashboardPage'
+import { LoginPage } from './pages/LoginPage'
+import { OrderDetailPage } from './pages/OrderDetailPage'
+import { PlaceholderPage } from './pages/PlaceholderPage'
+import { UnauthorizedPage } from './pages/UnauthorizedPage'
+
+/** Route için gösterilecek sayfa. Modül ekranları yazıldıkça buraya eklenir. */
+function pageFor(route: AppRoute) {
+  switch (route.path) {
+    case '/pano':
+      return <DashboardPage route={route} />
+    case '/siparisler/:id':
+      return <OrderDetailPage route={route} />
+    default:
+      return <PlaceholderPage route={route} />
+  }
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <PeriodProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route
+                path="/giris"
+                element={
+                  <PublicOnly>
+                    <LoginPage />
+                  </PublicOnly>
+                }
+              />
+              <Route
+                element={
+                  <RequireAuth>
+                    <AppShell />
+                  </RequireAuth>
+                }
+              >
+                <Route path="/" element={<Navigate to="/pano" replace />} />
+                <Route path="/yetkisiz" element={<UnauthorizedPage />} />
+                {APP_ROUTES.map((route) => (
+                  <Route
+                    key={route.path}
+                    path={route.path}
+                    element={<RequireRole roles={route.roles}>{pageFor(route)}</RequireRole>}
+                  />
+                ))}
+                <Route path="*" element={<Navigate to="/pano" replace />} />
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </PeriodProvider>
+      </AuthProvider>
+    </ThemeProvider>
+  )
+}

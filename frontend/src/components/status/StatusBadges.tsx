@@ -1,0 +1,142 @@
+// spec §4.4: durum → renk / simge / etiket eşlemesi. Ekranlar renk veya simgeyi
+// kendileri seçmez; her zaman bu bileşenleri kullanır.
+import {
+  CircleAlert,
+  CircleArrowRight,
+  CircleCheck,
+  CirclePause,
+  CircleX,
+  Clock,
+  Eye,
+  Info,
+  Minus,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
+import { Badge, type BadgeTone } from '../ui/Badge'
+import {
+  ALERT_LEVEL_LABELS,
+  CAPACITY_STATUS_LABELS,
+  NOT_CALCULABLE_LABEL,
+  ORDER_FLAG_LABELS,
+  ORDER_STATUS_LABELS,
+  ROLE_LABELS,
+  STOCK_STATUS_LABELS,
+  type AlertLevel,
+  type CapacityStatus,
+  type OrderFlag,
+  type OrderStatus,
+  type Role,
+  type StockStatus,
+} from '../../types/erp'
+import { ROLE_ICONS } from './role-icons'
+
+interface BadgeSpec {
+  tone: BadgeTone
+  icon: LucideIcon
+}
+
+const ORDER_STATUS_BADGES: Record<OrderStatus, BadgeSpec> = {
+  KARAR_BEKLIYOR: { tone: 'amber', icon: Clock },
+  ONAYLANDI: { tone: 'emerald', icon: CircleCheck },
+  BEKLEMEDE: { tone: 'slate', icon: CirclePause },
+  IPTAL: { tone: 'rose', icon: CircleX },
+  URETIME_VERILDI: { tone: 'sky', icon: CircleArrowRight },
+  URETIMDE: { tone: 'sky', icon: CircleArrowRight },
+  STOKTA: { tone: 'sky', icon: Info },
+  TESLIM_EDILDI: { tone: 'emerald', icon: CircleCheck },
+}
+
+const STOCK_STATUS_BADGES: Record<StockStatus, BadgeSpec> = {
+  normal: { tone: 'emerald', icon: CircleCheck },
+  dusuk_stok: { tone: 'amber', icon: TriangleAlert },
+  kritik: { tone: 'rose', icon: CircleAlert },
+}
+
+const CAPACITY_STATUS_BADGES: Record<CapacityStatus, BadgeSpec> = {
+  normal: { tone: 'emerald', icon: CircleCheck },
+  yuk_uyarisi: { tone: 'amber', icon: TriangleAlert },
+  asiri_yuk: { tone: 'rose', icon: CircleAlert },
+}
+
+const ALERT_LEVEL_BADGES: Record<AlertLevel, BadgeSpec> = {
+  uyari: { tone: 'amber', icon: TriangleAlert },
+  kritik: { tone: 'rose', icon: CircleAlert },
+}
+
+const ORDER_FLAG_BADGES: Record<OrderFlag, BadgeSpec> = {
+  materialShort: { tone: 'rose', icon: CircleX },
+  capacityWarning: { tone: 'amber', icon: TriangleAlert },
+  overload: { tone: 'rose', icon: CircleAlert },
+  qualityFlag: { tone: 'amber', icon: TriangleAlert },
+}
+
+export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  const { tone, icon } = ORDER_STATUS_BADGES[status]
+  return (
+    <Badge tone={tone} icon={icon}>
+      {ORDER_STATUS_LABELS[status]}
+    </Badge>
+  )
+}
+
+export function StockStatusBadge({ status }: { status: StockStatus }) {
+  const { tone, icon } = STOCK_STATUS_BADGES[status]
+  return (
+    <Badge tone={tone} icon={icon}>
+      {STOCK_STATUS_LABELS[status]}
+    </Badge>
+  )
+}
+
+export function CapacityStatusBadge({ status }: { status: CapacityStatus }) {
+  const { tone, icon } = CAPACITY_STATUS_BADGES[status]
+  return (
+    <Badge tone={tone} icon={icon}>
+      {CAPACITY_STATUS_LABELS[status]}
+    </Badge>
+  )
+}
+
+export function AlertLevelBadge({ level }: { level: AlertLevel }) {
+  const { tone, icon } = ALERT_LEVEL_BADGES[level]
+  return (
+    <Badge tone={tone} icon={icon}>
+      {ALERT_LEVEL_LABELS[level]}
+    </Badge>
+  )
+}
+
+export function OrderFlagBadge({ flag }: { flag: OrderFlag }) {
+  const { tone, icon } = ORDER_FLAG_BADGES[flag]
+  return (
+    <Badge tone={tone} icon={icon}>
+      {ORDER_FLAG_LABELS[flag]}
+    </Badge>
+  )
+}
+
+/** Eksik veride KPI değeri yerine gösterilir (R18). */
+export function NotCalculableBadge() {
+  return (
+    <Badge tone="slate" icon={Minus}>
+      {NOT_CALCULABLE_LABEL}
+    </Badge>
+  )
+}
+
+export function SeenBadge() {
+  return (
+    <Badge tone="slate" icon={Eye}>
+      Görüldü
+    </Badge>
+  )
+}
+
+export function RoleBadge({ role }: { role: Role }) {
+  return (
+    <Badge tone="slate" icon={ROLE_ICONS[role]}>
+      {ROLE_LABELS[role]}
+    </Badge>
+  )
+}
