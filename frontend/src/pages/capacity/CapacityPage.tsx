@@ -15,11 +15,12 @@ import { useErpData } from '../../context/erp-data-context'
 import { usePeriod } from '../../context/period-context'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { usePageTitle } from '../../hooks/usePageTitle'
+import { useThresholds } from '../../hooks/useThresholds'
 import { cn } from '../../lib/cn'
 import { canAccessPath, ordersPath, type AppRoute } from '../../navigation/routes'
 import { getCapacityOverview } from '../../services/capacityService'
 import type { CapacityCell, CapacityOverview, CapacityWeek } from '../../types/erp'
-import { formatDate, formatPercent } from '../../utils/format'
+import { formatDate, formatPercent, formatThresholdPct } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CapacityHeatmap } from '../../components/capacity/CapacityHeatmap'
 import { CAPACITY_CSV_COLUMNS, capacityLoadText } from '../../components/capacity/capacityCsv'
@@ -254,6 +255,9 @@ export function CapacityPage({ route }: { route: AppRoute }) {
 
 function CapacitySummaryCards({ overview }: { overview: CapacityOverview | undefined }) {
   const summary = overview?.summary
+  const thresholds = useThresholds()
+  const warn = formatThresholdPct(thresholds.capacityWarnPct)
+  const critical = formatThresholdPct(thresholds.capacityCriticalPct)
   const peakName = overview?.machines.find((m) => m.machineCode === summary?.peakMachineCode)?.name
   const cardBase = 'rounded-lg border p-4'
   const neutral = 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
@@ -314,7 +318,7 @@ function CapacitySummaryCards({ overview }: { overview: CapacityOverview | undef
           label="Aşırı Yüklü Makine-Hafta"
           value={summary?.overloadCount}
           activeTone="text-rose-700 dark:text-rose-400"
-          detail="Yük > %100. Bu makine-haftaya giren yeni sipariş yönetici kararına düşer."
+          detail={`Yük > ${critical}. Bu makine-haftaya giren yeni sipariş yönetici kararına düşer.`}
         />
         <CountCard
           className={cn(cardBase, neutral)}
@@ -323,7 +327,7 @@ function CapacitySummaryCards({ overview }: { overview: CapacityOverview | undef
           label="Yük Uyarısındaki Makine-Hafta"
           value={summary?.warningCount}
           activeTone="text-amber-700 dark:text-amber-400"
-          detail="Yük %85–100. Uyarı düzeyidir; sipariş onayını engellemez."
+          detail={`Yük ${warn}–${critical}. Uyarı düzeyidir; sipariş onayını engellemez.`}
         />
       </ul>
     </section>

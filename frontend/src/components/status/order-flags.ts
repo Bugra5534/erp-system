@@ -34,14 +34,14 @@ export const ORDER_FLAG_META: Record<OrderFlag, OrderFlagMeta> = {
     short: 'Aşırı Yük',
     tone: 'rose',
     icon: CircleAlert,
-    description: 'Makine-hafta yükü %100’ü aşıyor. Yönetici kararı gerekir.',
+    description: 'Makine-hafta yükü aşırı yük eşiğini aşıyor (Eşik Parametreleri). Yönetici kararı gerekir.',
   },
   capacityWarning: {
     code: 'C',
     short: 'Yük Uyarısı',
     tone: 'amber',
     icon: TriangleAlert,
-    description: 'Makine-hafta yükü %85–100 aralığında. Onayı engellemez.',
+    description: 'Makine-hafta yükü uyarı eşiği ile aşırı yük eşiği arasında. Onayı engellemez.',
   },
   qualityFlag: {
     code: null,

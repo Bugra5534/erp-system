@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { Calculator, Lock, Plus, Save, Trash2, X } from 'lucide-react'
+import { currentThresholds } from '../../services/adminService'
 import { ApiRequestError, errorMessage } from '../../services/apiClient'
 import {
   ITEM_UNITS,
@@ -65,7 +66,7 @@ function draftFrom(row?: ItemMasterRow): ItemDraft {
     avgDailyDemand: toNumberInput(row?.avgDailyDemand),
     demandStdDev: toNumberInput(row?.demandStdDev),
     leadTimeDays: toNumberInput(row?.leadTimeDays),
-    serviceLevel: String(row?.serviceLevel ?? 0.95),
+    serviceLevel: String(row?.serviceLevel ?? currentThresholds().defaultServiceLevel),
     unitCost: toNumberInput(row?.unitCost),
     orderCost: toNumberInput(row?.orderCost),
     holdingCostPerYear: toNumberInput(row?.holdingCostPerYear),
@@ -538,7 +539,7 @@ export function ItemFormModal({ row, rows, onClose, onSaved }: ItemFormModalProp
             required
             value={draft.serviceLevel}
             onChange={(event) => update('serviceLevel', event.target.value)}
-            hint="Varsayılan %95 (z = 1,65)."
+            hint={`Varsayılan ${formatServiceLevel(currentThresholds().defaultServiceLevel)} (Eşik Parametreleri).`}
             error={errors.serviceLevel}
           >
             {SERVICE_LEVEL_OPTIONS.map((option) => (

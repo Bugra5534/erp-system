@@ -88,6 +88,13 @@ export function formatDecimal(value: number): string {
   return upTo2Formatter.format(value)
 }
 
+const thresholdFormatter = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 })
+
+/** Eşik yüzdesi: tam sayıysa ondalıksız (85 → "%85"), değilse 1 ondalık (87.5 → "%87,5"). */
+export function formatThresholdPct(pct: number): string {
+  return `%${thresholdFormatter.format(pct)}`
+}
+
 /** Yüzde değeri (ör. 72.3) → "%72,3". */
 export function formatPercent(pct: number): string {
   return percentFormatter.format(pct / 100)

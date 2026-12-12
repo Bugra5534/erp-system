@@ -16,10 +16,10 @@ import {
   type StockTxResult,
   type StockTxRow,
 } from '../../types/erp'
-import type { CsvColumn } from '../../utils/csv'
-import { formatDate, formatDateTime, formatQuantity, formatQuantityWithUnit } from '../../utils/format'
+import { formatDate, formatDateTime, formatQuantityWithUnit } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CsvExportButton } from '../../components/data/CsvExportButton'
+import { STOCK_LEDGER_CSV_COLUMNS } from '../../components/stock/stockCsv'
 import { PeriodFields } from '../../components/data/PeriodFields'
 import { QueryError, StaleDataWarning } from '../../components/data/QueryState'
 import { StockTxKindBadge } from '../../components/status/StatusBadges'
@@ -50,16 +50,6 @@ function parseKind(value: string | null): StockTxKind | undefined {
   return KIND_ORDER.includes(value as StockTxKind) ? (value as StockTxKind) : undefined
 }
 
-const CSV_COLUMNS: readonly CsvColumn<StockTxRow>[] = [
-  { header: 'Tarih', value: (r) => formatDate(r.date) },
-  { header: 'Kalem Kodu', value: (r) => r.itemCode },
-  { header: 'Kalem Adı', value: (r) => r.itemName },
-  { header: 'İşlem Türü', value: (r) => STOCK_TX_KIND_LABELS[r.kind] },
-  { header: 'Miktar', value: (r) => `${r.direction === 1 ? '+' : '-'}${formatQuantity(r.qty, r.unit)}` },
-  { header: 'Birim', value: (r) => r.unit },
-  { header: 'Kaydeden', value: (r) => r.createdBy },
-  { header: 'Kayıt Zamanı', value: (r) => formatDateTime(r.createdAt) },
-]
 
 /**
  * Stok İşlem Defteri (spec §3.5): yalnızca ekleme yapılan defter. Düzenleme ve silme
@@ -207,7 +197,7 @@ export function StockLedgerPage({ route }: { route: AppRoute }) {
       <PageHeader
         title={route.title}
         description={route.description}
-        actions={<CsvExportButton fileBase="stok-islem-defteri" columns={CSV_COLUMNS} rows={data} />}
+        actions={<CsvExportButton fileBase="stok-islem-defteri" columns={STOCK_LEDGER_CSV_COLUMNS} rows={data} />}
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end lg:gap-4">

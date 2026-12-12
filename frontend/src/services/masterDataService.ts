@@ -12,6 +12,7 @@
 import { USE_MOCK } from '../config'
 import { mockDb, mockWeek } from '../data/mockDb'
 import type {
+  Item,
   ItemInput,
   ItemMasterRow,
   ItemRopPreview,
@@ -21,12 +22,14 @@ import type {
   ShiftCalendarCreateInput,
   ShiftCalendarRow,
   ShiftLoadPreview,
+  Machine,
 } from '../types/erp'
+import { formatDecimal, formatServiceLevel } from '../utils/format'
+import { currentThresholds } from './adminService'
 import { apiDelete, apiGetList, apiPost, apiPut, isMissingEndpoint } from './apiClient'
 import { listCapacityCells } from './capacityService'
 import { bumpRevision } from './dataRevision'
 import {
-  DEFAULT_THRESHOLDS,
   capacityStatusOf,
   computeEoq,
   computeLoadPct,
@@ -66,6 +69,43 @@ export { MASTER_LIMITS } from './mockMasterDataBackend'
 const MOCK_LATENCY_MS = 300
 const MACHINES_ENDPOINT = '/master/machines'
 const SHIFT_CALENDAR_ENDPOINT = '/shift-calendar'
+
+// ---- Denetim kaydı özetleri (R14) ----
+
+type Described<T> = readonly [keyof T & string, string, (value: never) => string]
+
+function describeChanges<T extends object>(before: T, after: T, fields: readonly Described<T>[]): string {
+  const changes = fields
+    .filter(([key]) => (before as Record<string, unknown>)[key] !== (after as Record<string, unknown>)[key])
+    .map(([key, label, format]) => {
+      const show = format as (value: unknown) => string
+      return `${label}: ${show((before as Record<string, unknown>)[key])} → ${show((after as Record<string, unknown>)[key])}`
+    })
+  return changes.length > 0 ? changes.join(' · ') : 'Alan değişikliği yok (yeniden kaydedildi).'
+}
+
+const num = (value: number | undefined) => (value === undefined ? '—' : formatDecimal(value))
+const activeText = (value: boolean | undefined) => (value === false ? 'Pasif' : 'Aktif')
+
+const ITEM_FIELDS: readonly Described<Item>[] = [
+  ['name', 'Ad', (v: string) => v],
+  ['unit', 'Birim', (v: string) => v],
+  ['openingBalance', 'Açılış bakiyesi', num],
+  ['avgDailyDemand', 'Günlük talep', num],
+  ['demandStdDev', 'σd', num],
+  ['leadTimeDays', 'Tedarik süresi (gün)', num],
+  ['serviceLevel', 'Hizmet düzeyi', (v: number) => formatServiceLevel(v)],
+  ['rop', 'ROP', num],
+  ['active', 'Durum', activeText],
+]
+
+const MACHINE_FIELDS: readonly Described<Machine>[] = [
+  ['name', 'Ad', (v: string) => v],
+  ['idealCycleTimeMin', 'İdeal çevrim (dk/adet)', num],
+  ['processTimeHoursPerUnit', 'İşlem süresi (sa/adet)', num],
+  ['defaultWeeklyHours', 'Haftalık planlı saat', num],
+  ['active', 'Durum', activeText],
+]
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -114,7 +154,7 @@ export function previewItemRop(input: {
 export function previewShiftLoad(requiredHours: number, plannedHours: number, downtimeHours: number): ShiftLoadPreview {
   const availableHours = Math.max(0, plannedHours - downtimeHours)
   const loadPct = computeLoadPct(requiredHours, availableHours)
-  const thresholds = USE_MOCK ? mockDb.get().thresholds : DEFAULT_THRESHOLDS
+  const thresholds = currentThresholds()
   return {
     availableHours,
     loadPct,
@@ -169,7 +209,16 @@ export async function listItemMasterRows(): Promise<ItemMasterRow[]> {
 export async function createItem(input: ItemInput): Promise<void> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    mockDb.update((draft) => applyCreateItem(draft, input, new Date().toISOString()))
+    mockDb.update(
+      (draft) => applyCreateItem(draft, input, new Date().toISOString()),
+      (row) => ({
+        module: 'ana_veri',
+        action: 'ekleme',
+        entity: 'Kalem',
+        entityId: row.itemCode,
+        summary: `${row.name} (${row.unit}) tanımlandı; ROP ${formatDecimal(row.rop)}.`,
+      }),
+    )
     return
   }
   await apiPost('/items', toApiItemRequest(input))
@@ -179,7 +228,23 @@ export async function createItem(input: ItemInput): Promise<void> {
 export async function updateItem(originalCode: string, input: ItemInput): Promise<void> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    mockDb.update((draft) => applyUpdateItem(draft, originalCode, input, new Date().toISOString()))
+    let before: Item | undefined
+    mockDb.update(
+      (draft) => {
+        before = draft.items.find((item) => item.itemCode === originalCode)
+        before = before && { ...before }
+        return applyUpdateItem(draft, originalCode, input, new Date().toISOString())
+      },
+      (row) => ({
+        module: 'ana_veri',
+        action: 'guncelleme',
+        entity: 'Kalem',
+        entityId: row.itemCode,
+        summary:
+          (originalCode !== row.itemCode ? `Kod: ${originalCode} → ${row.itemCode} · ` : '') +
+          (before ? describeChanges<Item>(before, row, ITEM_FIELDS) : 'Kalem güncellendi.'),
+      }),
+    )
     return
   }
   await apiPut(`/items/${encodeURIComponent(originalCode)}`, toApiItemRequest(input))
@@ -189,7 +254,10 @@ export async function updateItem(originalCode: string, input: ItemInput): Promis
 export async function deleteItem(itemCode: string): Promise<void> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    mockDb.update((draft) => applyDeleteItem(draft, itemCode))
+    mockDb.update(
+      (draft) => applyDeleteItem(draft, itemCode),
+      () => ({ module: 'ana_veri', action: 'silme', entity: 'Kalem', entityId: itemCode, summary: 'Bağlantısız kalem silindi.' }),
+    )
     return
   }
   await apiDelete(`/items/${encodeURIComponent(itemCode)}`)
@@ -254,7 +322,16 @@ export async function listMachineMasterRows(): Promise<MachineMasterRow[]> {
 export async function createMachine(input: MachineInput): Promise<{ calendarEntriesCreated: number }> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    const result: MachineCreateResult = mockDb.update((draft) => applyCreateMachine(draft, input))
+    const result: MachineCreateResult = mockDb.update(
+      (draft) => applyCreateMachine(draft, input),
+      ({ machine, calendarEntriesCreated }) => ({
+        module: 'ana_veri',
+        action: 'ekleme',
+        entity: 'Makine',
+        entityId: machine.machineCode,
+        summary: `${machine.name} tanımlandı; ${calendarEntriesCreated} haftalık takvim kaydı açıldı.`,
+      }),
+    )
     return { calendarEntriesCreated: result.calendarEntriesCreated }
   }
   await apiPost(MACHINES_ENDPOINT, toApiMachineRequest(input))
@@ -265,7 +342,23 @@ export async function createMachine(input: MachineInput): Promise<{ calendarEntr
 export async function updateMachine(originalCode: string, input: MachineInput): Promise<void> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    mockDb.update((draft) => applyUpdateMachine(draft, originalCode, input, new Date().toISOString()))
+    let before: Machine | undefined
+    mockDb.update(
+      (draft) => {
+        const found = draft.machines.find((machine) => machine.machineCode === originalCode)
+        before = found && { ...found }
+        return applyUpdateMachine(draft, originalCode, input, new Date().toISOString())
+      },
+      (row) => ({
+        module: 'ana_veri',
+        action: 'guncelleme',
+        entity: 'Makine',
+        entityId: row.machineCode,
+        summary:
+          (originalCode !== row.machineCode ? `Kod: ${originalCode} → ${row.machineCode} · ` : '') +
+          (before ? describeChanges<Machine>(before, row, MACHINE_FIELDS) : 'Makine güncellendi.'),
+      }),
+    )
     return
   }
   await apiPut(`${MACHINES_ENDPOINT}/${encodeURIComponent(originalCode)}`, toApiMachineRequest(input))
@@ -275,7 +368,10 @@ export async function updateMachine(originalCode: string, input: MachineInput): 
 export async function deleteMachine(machineCode: string): Promise<void> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    mockDb.update((draft) => applyDeleteMachine(draft, machineCode))
+    mockDb.update(
+      (draft) => applyDeleteMachine(draft, machineCode),
+      () => ({ module: 'ana_veri', action: 'silme', entity: 'Makine', entityId: machineCode, summary: 'Bağlantısız makine ve takvim kayıtları silindi.' }),
+    )
     return
   }
   await apiDelete(`${MACHINES_ENDPOINT}/${encodeURIComponent(machineCode)}`)
@@ -320,7 +416,17 @@ export function weekRange(week: number): { start: string; end: string } | null {
 export async function createShiftEntries(input: ShiftCalendarCreateInput): Promise<ShiftCreateResult> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    return mockDb.update((draft) => applyCreateShiftEntries(draft, input, new Date().toISOString()))
+    return mockDb.update(
+      (draft) => applyCreateShiftEntries(draft, input, new Date().toISOString()),
+      ({ created }) =>
+        created.map((entry) => ({
+          module: 'ana_veri' as const,
+          action: 'ekleme' as const,
+          entity: 'Vardiya Takvimi',
+          entityId: `${entry.machineCode}#${entry.week}`,
+          summary: `${entry.machineCode} ${entry.week}. hafta: planlı ${formatDecimal(entry.plannedHours)} saat, duruş ${formatDecimal(entry.plannedDowntimeHours)} saat.`,
+        })),
+    )
   }
   await apiPost(SHIFT_CALENDAR_ENDPOINT, {
     machine_code: input.machineCode,
@@ -336,7 +442,26 @@ export async function createShiftEntries(input: ShiftCalendarCreateInput): Promi
 export async function updateShiftEntry(entry: ShiftCalendar): Promise<void> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    mockDb.update((draft) => applyUpdateShiftEntry(draft, entry, new Date().toISOString()))
+    let before: ShiftCalendar | undefined
+    mockDb.update(
+      (draft) => {
+        const found = draft.shiftCalendar.find((e) => e.machineCode === entry.machineCode && e.week === entry.week)
+        before = found && { ...found }
+        return applyUpdateShiftEntry(draft, entry, new Date().toISOString())
+      },
+      (row) => ({
+        module: 'ana_veri',
+        action: 'guncelleme',
+        entity: 'Vardiya Takvimi',
+        entityId: `${row.machineCode}#${row.week}`,
+        summary: before
+          ? describeChanges<ShiftCalendar>(before, row, [
+              ['plannedHours', 'Planlı saat', num],
+              ['plannedDowntimeHours', 'Planlı duruş (saat)', num],
+            ])
+          : 'Takvim kaydı güncellendi.',
+      }),
+    )
     return
   }
   await apiPut(
@@ -349,7 +474,10 @@ export async function updateShiftEntry(entry: ShiftCalendar): Promise<void> {
 export async function deleteShiftEntry(machineCode: string, week: number): Promise<void> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    mockDb.update((draft) => applyDeleteShiftEntry(draft, machineCode, week))
+    mockDb.update(
+      (draft) => applyDeleteShiftEntry(draft, machineCode, week),
+      () => ({ module: 'ana_veri', action: 'silme', entity: 'Vardiya Takvimi', entityId: `${machineCode}#${week}`, summary: 'Siparişsiz takvim kaydı silindi.' }),
+    )
     return
   }
   await apiDelete(`${SHIFT_CALENDAR_ENDPOINT}/${encodeURIComponent(machineCode)}/${week}`)

@@ -6,6 +6,7 @@ import { useErpData } from '../../context/erp-data-context'
 import { useAsyncData } from '../../hooks/useAsyncData'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { useSessionDraft } from '../../hooks/useSessionDraft'
+import { useThresholds } from '../../hooks/useThresholds'
 import { cn } from '../../lib/cn'
 import type { AppRoute } from '../../navigation/routes'
 import { ApiRequestError, errorMessage } from '../../services/apiClient'
@@ -27,6 +28,7 @@ import {
   parseDecimalInput,
   parseIntegerInput,
   todayIso,
+  formatThresholdPct,
 } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { SCRAP_LEVEL_ICONS } from '../../components/status/capacity-icons'
@@ -502,13 +504,15 @@ const SCRAP_PANEL_TONES: Record<ScrapLevel, string> = {
   kritik: 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/50 dark:text-rose-200',
 }
 
-const SCRAP_MESSAGES: Record<Exclude<ScrapLevel, 'normal'>, string> = {
-  uyari: 'Fire %5’i aşıyor. Sipariş seçilirse siparişe Kalite İşareti eklenir ve yönetici inceler.',
-  kritik: 'Kritik fire: %10’un üzerinde. Sağlam adeti kontrol edin; sipariş seçilirse kritik kalite uyarısı oluşur.',
+function scrapMessage(level: Exclude<ScrapLevel, 'normal'>, warnPct: number, criticalPct: number): string {
+  return level === 'uyari'
+    ? `Fire ${formatThresholdPct(warnPct)} eşiğini aşıyor. Sipariş seçilirse siparişe Kalite İşareti eklenir ve yönetici inceler.`
+    : `Kritik fire: ${formatThresholdPct(criticalPct)} eşiğinin üzerinde. Sağlam adeti kontrol edin; sipariş seçilirse kritik kalite uyarısı oluşur.`
 }
 
 function ScrapPanel({ scrap }: { scrap: ScrapPreview | null }) {
   const level = scrap?.level ?? 'normal'
+  const thresholds = useThresholds()
   const Icon = SCRAP_LEVEL_ICONS[level]
   const muted = level === 'normal' ? 'text-slate-600 dark:text-slate-400' : 'opacity-90'
   const strong = level === 'normal' ? 'text-slate-900 dark:text-slate-100' : ''
@@ -547,7 +551,7 @@ function ScrapPanel({ scrap }: { scrap: ScrapPreview | null }) {
       {scrap && level !== 'normal' && (
         <p className="mt-3 flex items-start gap-2 text-sm font-medium">
           <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          {SCRAP_MESSAGES[level]}
+          {scrapMessage(level, thresholds.scrapWarnPct, thresholds.scrapCriticalPct)}
         </p>
       )}
     </section>

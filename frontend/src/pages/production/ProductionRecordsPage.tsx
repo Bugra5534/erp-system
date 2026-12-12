@@ -9,10 +9,10 @@ import { canAccessPath, type AppRoute } from '../../navigation/routes'
 import { listMachines } from '../../services/capacityService'
 import { listProductionRecords, scrapLevel } from '../../services/productionService'
 import type { ProductionRecord } from '../../types/erp'
-import type { CsvColumn } from '../../utils/csv'
-import { formatDate, formatDateTime, formatDecimal, formatInteger, formatPercent } from '../../utils/format'
+import { formatDate, formatDateTime, formatDecimal, formatInteger } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CsvExportButton } from '../../components/data/CsvExportButton'
+import { PRODUCTION_RECORD_CSV_COLUMNS } from '../../components/production/productionCsv'
 import { PeriodFields } from '../../components/data/PeriodFields'
 import { QueryError, StaleDataWarning } from '../../components/data/QueryState'
 import { ScrapRateBadge } from '../../components/status/StatusBadges'
@@ -34,23 +34,7 @@ import { buttonClasses } from '../../components/ui/styles'
 const MINUTES = 'dk'
 const UNITS = 'adet'
 
-function optionalMinutes(value: number | undefined): string {
-  return value === undefined ? '' : formatDecimal(value)
-}
 
-const CSV_COLUMNS: readonly CsvColumn<ProductionRecord>[] = [
-  { header: 'Tarih', value: (r) => formatDate(r.date) },
-  { header: 'Makine', value: (r) => r.machineCode },
-  { header: 'Sipariş', value: (r) => r.orderId ?? '' },
-  { header: 'Çalışma Süresi (dk)', value: (r) => formatDecimal(r.runTimeMin) },
-  { header: 'Toplam Adet', value: (r) => formatInteger(r.totalUnits) },
-  { header: 'Sağlam Adet', value: (r) => formatInteger(r.goodUnits) },
-  { header: 'Hurda Adet', value: (r) => formatInteger(r.scrapUnits) },
-  { header: 'Fire %', value: (r) => formatPercent(r.scrapRatePct) },
-  { header: 'Duruş (dk)', value: (r) => optionalMinutes(r.downtimeMin) },
-  { header: 'Kaydeden', value: (r) => r.createdBy },
-  { header: 'Kayıt Zamanı', value: (r) => formatDateTime(r.createdAt) },
-]
 
 /** Üretim Kayıtları (spec §3.10): dönem ve makine filtreli liste, fire oranı eşik badge'iyle. */
 export function ProductionRecordsPage({ route }: { route: AppRoute }) {
@@ -128,7 +112,7 @@ export function ProductionRecordsPage({ route }: { route: AppRoute }) {
                 Üretim Kaydı Gir
               </Link>
             )}
-            <CsvExportButton fileBase="uretim-kayitlari" columns={CSV_COLUMNS} rows={data} />
+            <CsvExportButton fileBase="uretim-kayitlari" columns={PRODUCTION_RECORD_CSV_COLUMNS} rows={data} />
           </>
         }
       />

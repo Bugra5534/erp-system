@@ -16,7 +16,8 @@ import type {
 } from '../types/erp'
 import { apiGetList, apiPost } from './apiClient'
 import { bumpRevision } from './dataRevision'
-import { DEFAULT_THRESHOLDS, computeScrapRatePct, scrapLevelOf } from './domainRules'
+import { currentThresholds } from './adminService'
+import { computeScrapRatePct, scrapLevelOf } from './domainRules'
 import {
   mapProductionRecord,
   mapProductionRecordResult,
@@ -32,7 +33,7 @@ function delay(ms: number): Promise<void> {
 }
 
 function thresholds() {
-  return USE_MOCK ? mockDb.get().thresholds : DEFAULT_THRESHOLDS
+  return currentThresholds()
 }
 
 // ---- Okuma ----
@@ -93,8 +94,16 @@ export async function recordProduction(
 ): Promise<ProductionRecordResult> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    return mockDb.update((draft) =>
-      applyProductionRecord(draft, request, { actor, createdAt: new Date().toISOString() }),
+    return mockDb.update(
+      (draft) => applyProductionRecord(draft, request, { actor, createdAt: new Date().toISOString() }),
+      ({ record, qualityFlagAdded }) => ({
+        user: actor,
+        module: 'uretim',
+        action: 'ekleme',
+        entity: 'Üretim Kaydı',
+        entityId: record.id,
+        summary: `${record.machineCode}: ${record.totalUnits} adet, ${record.goodUnits} sağlam${record.orderId ? `, sipariş ${record.orderId}` : ''}${qualityFlagAdded ? '; Kalite İşareti eklendi' : ''}.`,
+      }),
     )
   }
   const raw = await apiPost('/production-records', toApiProductionRecordRequest(request))

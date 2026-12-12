@@ -4,7 +4,8 @@ import { cn } from '../../lib/cn'
 import { orderDetailPath } from '../../navigation/routes'
 import { scrapLevel } from '../../services/productionService'
 import type { KpiCard, QualityFlaggedOrder } from '../../types/erp'
-import { formatInteger, formatKpiValue } from '../../utils/format'
+import { useThresholds } from '../../hooks/useThresholds'
+import { formatInteger, formatKpiValue, formatThresholdPct } from '../../utils/format'
 import { CsvExportButton } from '../data/CsvExportButton'
 import {
   NotCalculableBadge,
@@ -53,6 +54,7 @@ function OrderScrap({ order }: { order: QualityFlaggedOrder }) {
  */
 export function KpiDeviationPanel({ kpis, orders, canOpenOrders, className }: KpiDeviationPanelProps) {
   const scrap = kpis.find((card) => card.key === 'fire_orani')
+  const scrapWarn = formatThresholdPct(useThresholds().scrapWarnPct)
   const notComputable = kpis.filter((card) => card.value === 'hesaplanamaz')
 
   return (
@@ -61,7 +63,7 @@ export function KpiDeviationPanel({ kpis, orders, canOpenOrders, className }: Kp
       title="KPI"
       question="Hangi KPI sapıyor?"
       className={className}
-      detail="Fire oranı eşik kontrolü ve kalite işareti çıkan siparişler (fire > %5). Diğer KPI'lar için hedef tanımlı değildir; değerleri üstteki kartlardadır."
+      detail={`Fire oranı eşik kontrolü ve kalite işareti çıkan siparişler (fire > ${scrapWarn}). Diğer KPI'lar için hedef tanımlı değildir; değerleri üstteki kartlardadır.`}
       actions={
         <CsvExportButton
           fileBase="pano-kalite-isaretli-siparisler"
@@ -79,7 +81,7 @@ export function KpiDeviationPanel({ kpis, orders, canOpenOrders, className }: Kp
     >
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-md border border-slate-200 p-3 dark:border-slate-800">
-          <dt className="text-sm text-slate-600 dark:text-slate-400">Fire oranı (eşik %5)</dt>
+          <dt className="text-sm text-slate-600 dark:text-slate-400">Fire oranı (eşik {scrapWarn})</dt>
           <dd className="mt-1 flex flex-wrap items-center gap-2">
             {!scrap || scrap.value === 'hesaplanamaz' ? (
               <NotCalculableBadge />
@@ -123,7 +125,7 @@ export function KpiDeviationPanel({ kpis, orders, canOpenOrders, className }: Kp
         <EmptyState
           icon={CircleCheck}
           title="Kalite işareti çıkan sipariş yok"
-          description="Seçili dönemde üretim kaydı girilen siparişlerin fire oranı %5'in altında."
+          description={`Seçili dönemde üretim kaydı girilen siparişlerin fire oranı ${scrapWarn} eşiğinin altında.`}
           className="py-8"
         />
       ) : (

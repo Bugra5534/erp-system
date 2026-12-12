@@ -249,7 +249,7 @@ export function ShiftEditModal({ row, onClose, onSaved }: ShiftEditModalProps) {
         </section>
         {preview?.status === 'asiri_yuk' && row.status !== 'asiri_yuk' && (
           <Alert tone="warning" title="Kayıt bu makine-haftayı aşırı yüke taşır">
-            Yük %100'ü aşınca kritik kapasite uyarısı oluşur; bu haftaya girilen yeni siparişler yönetici kararına düşer.
+            Yük aşırı yük eşiğini aşınca kritik kapasite uyarısı oluşur; bu haftaya girilen yeni siparişler yönetici kararına düşer.
           </Alert>
         )}
       </form>

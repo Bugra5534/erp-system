@@ -1,5 +1,5 @@
 // Route, menü ve yetki için tek kaynak (spec §2.2). Sol menü, rol korumalı
-// route'lar ve yer tutucu sayfalar bu listeden üretilir.
+// route'lar bu listeden üretilir.
 import {
   ArrowLeftRight,
   BellRing,

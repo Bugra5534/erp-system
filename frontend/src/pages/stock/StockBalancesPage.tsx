@@ -9,10 +9,9 @@ import { cn } from '../../lib/cn'
 import { canAccessPath, type AppRoute } from '../../navigation/routes'
 import { listStockBalances } from '../../services/stockService'
 import { STOCK_STATUS_LABELS, type StockBalance, type StockStatus } from '../../types/erp'
-import type { CsvColumn } from '../../utils/csv'
-import { formatDateTime, formatQuantity, formatRop } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CsvExportButton } from '../../components/data/CsvExportButton'
+import { STOCK_BALANCE_CSV_COLUMNS } from '../../components/stock/stockCsv'
 import { QueryError, StaleDataWarning } from '../../components/data/QueryState'
 import { StockStatusBadge } from '../../components/status/StatusBadges'
 import { LastTx, LedgerLink, SuggestedQty } from '../../components/stock/StockCells'
@@ -49,20 +48,6 @@ function matchesQuery(row: StockBalance, query: string): boolean {
   )
 }
 
-const CSV_COLUMNS: readonly CsvColumn<StockBalance>[] = [
-  { header: 'Kalem Kodu', value: (r) => r.itemCode },
-  { header: 'Kalem Adı', value: (r) => r.name },
-  { header: 'Birim', value: (r) => r.unit },
-  { header: 'Güncel Bakiye', value: (r) => formatQuantity(r.balance, r.unit) },
-  { header: 'ROP', value: (r) => formatRop(r.rop) },
-  { header: 'Durum', value: (r) => STOCK_STATUS_LABELS[r.status] },
-  {
-    header: 'Önerilen Sipariş Miktarı',
-    value: (r) => (r.suggestedOrderQty === undefined ? '' : formatQuantity(r.suggestedOrderQty, r.unit)),
-  },
-  { header: 'Son İşlem Kullanıcısı', value: (r) => r.lastTxBy ?? '' },
-  { header: 'Son İşlem Zamanı', value: (r) => (r.lastTxAt ? formatDateTime(r.lastTxAt) : '') },
-]
 
 /** Stok Bakiyeleri (spec §3.3): kalem bazında güncel bakiye ve ROP durumu. */
 export function StockBalancesPage({ route }: { route: AppRoute }) {
@@ -171,7 +156,7 @@ export function StockBalancesPage({ route }: { route: AppRoute }) {
                 Stok İşlemi Gir
               </Link>
             )}
-            <CsvExportButton fileBase="stok-bakiyeleri" columns={CSV_COLUMNS} rows={data ? rows : undefined} />
+            <CsvExportButton fileBase="stok-bakiyeleri" columns={STOCK_BALANCE_CSV_COLUMNS} rows={data ? rows : undefined} />
           </>
         }
       />

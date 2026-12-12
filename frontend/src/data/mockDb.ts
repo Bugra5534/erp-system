@@ -8,7 +8,9 @@
 // fırlatırsa hiçbir değişiklik kaydedilmez (tek veritabanı işlemi, spec §4.6 I2).
 import type {
   Alert,
+  AuditEntry,
   BomLine,
+  ImportRecord,
   CapacityCell,
   Item,
   Machine,
@@ -30,7 +32,9 @@ import {
   computeScrapRatePct,
   roundTo,
 } from '../services/domainRules'
+import { appendAudit, type AuditDraft } from '../services/mockAudit'
 import { applyStockTx } from '../services/mockStockBackend'
+import { digestPassword, type MockUserRecord } from '../services/mockUserBackend'
 import { formatDecimal, formatInteger, formatPercent } from '../utils/format'
 
 // ---- Sabitler ----
@@ -102,15 +106,24 @@ export interface MockDbState {
   productionRecords: ProductionRecord[]
   alerts: Alert[]
   thresholds: ThresholdParams
+  /** Eşik parametrelerinin revizyonu ve son değiştiren (spec §3.18). */
+  thresholdsMeta: { revision: number; updatedBy?: string; updatedAt?: string }
   /** Kalem → açık düşük stok uyarısı (eşik geçişi başına tek uyarı, R3). */
   lowStockAlertByItem: Record<string, string>
-  seq: { tx: number; alert: number; production: number; order: number }
+  /** Takma adlı test hesapları; parola yalnızca özet olarak (R17). */
+  users: MockUserRecord[]
+  /** Değiştirilemez denetim kaydı (R14): yalnızca eklenir. */
+  auditLogs: AuditEntry[]
+  /** CSV içe aktarmaları (geri alma için, H6). */
+  imports: ImportRecord[]
+  seq: { tx: number; alert: number; production: number; order: number; audit: number; user: number; import: number }
 }
 
 // 2: M5 makinesi ve M5 siparişleri/üretim kayıtları eklendi (eski oturum verisi yeniden tohumlanır).
 // 3: Sipariş bayraklarına V Termin (dueDateRisk) eklendi; SP-2026-0115 miktarı üretime verilebilir düzeye indirildi.
 // 4: Ana veri yönetimi: kalem/makine `active`, makine `defaultWeeklyHours`; düşük stok uyarısına oluşma anı bakiye/ROP/EOQ.
-const SCHEMA_VERSION = 4
+// 5: Yönetim ve veri aktarımı: kullanıcılar, denetim kaydı, eşik revizyonu, içe aktarma kayıtları.
+const SCHEMA_VERSION = 5
 const STORAGE_KEY = 'erp-mock-db'
 
 // ---- Tohum: yardımcılar ----
@@ -569,6 +582,85 @@ export function mockWeeksOf(state: Readonly<MockDbState>): MockWeek[] {
   return [...new Set(state.shiftCalendar.map((entry) => entry.week))].sort((a, b) => a - b).map(mockWeek)
 }
 
+// ---- Tohum: kullanıcılar ----
+
+/** Tüm tohum hesaplarının parolası (girişteki demo butonları, src/mocks/auth.ts). */
+export const MOCK_PASSWORD = 'prototip'
+
+const USER_SEEDS: readonly Omit<MockUserRecord, 'passwordDigest'>[] = [
+  { id: 'u1', username: MOCK_USERS.planner, fullName: 'Planlama Sorumlusu A', role: 'planlamaci', status: 'aktif', createdAt: at('2026-11-02', '09:00'), lastLoginAt: at('2026-12-12', '08:05') },
+  { id: 'u2', username: MOCK_USERS.manager, fullName: 'Tesis Yöneticisi', role: 'yonetici', status: 'aktif', createdAt: at('2026-11-02', '09:00'), lastLoginAt: at('2026-12-11', '17:40') },
+  { id: 'u3', username: MOCK_USERS.warehouse, fullName: 'Depo Sorumlusu A', role: 'depo_sorumlusu', status: 'aktif', createdAt: at('2026-11-02', '09:10'), lastLoginAt: at('2026-12-11', '15:48') },
+  { id: 'u4', username: MOCK_USERS.shift, fullName: 'Vardiya Amiri A', role: 'vardiya_amiri', status: 'aktif', createdAt: at('2026-11-02', '09:15'), lastLoginAt: at('2026-12-11', '17:32') },
+  { id: 'u5', username: 'vardiya02', fullName: 'Vardiya Amiri B (gece)', role: 'vardiya_amiri', status: 'aktif', createdAt: at('2026-11-09', '10:00'), lastLoginAt: at('2026-12-10', '23:55') },
+  { id: 'u6', username: 'depo02', fullName: 'Depo Sorumlusu B', role: 'depo_sorumlusu', status: 'aktif', createdAt: at('2026-11-09', '10:05') },
+  { id: 'u7', username: 'planlamaci02', fullName: 'Planlama Sorumlusu B', role: 'planlamaci', status: 'pasif', createdAt: at('2026-11-03', '11:20'), lastLoginAt: at('2026-11-27', '16:10'), updatedAt: at('2026-11-30', '09:00'), updatedBy: MOCK_USERS.manager },
+]
+
+function buildUsers(): MockUserRecord[] {
+  return USER_SEEDS.map((user) => ({ ...user, passwordDigest: digestPassword(user.username, MOCK_PASSWORD) }))
+}
+
+// ---- Tohum: denetim kaydı ----
+
+/**
+ * Tohum verisinden geçmiş denetim kaydı (R14): stok hareketleri, sipariş açılışları ve kararları,
+ * üretim kayıtları ve birkaç yönetim işlemi. Kayıtlar zaman sırasına göre eklenir.
+ */
+function seedAuditLog(state: MockDbState): void {
+  const drafts: (AuditDraft & { at: string; user: string })[] = [
+    { at: at('2026-11-02', '09:00'), user: MOCK_USERS.manager, module: 'yonetim', action: 'ekleme', entity: 'Kullanıcı', entityId: MOCK_USERS.planner, summary: 'Kullanıcı oluşturuldu: Planlamacı.' },
+    { at: at('2026-11-02', '09:10'), user: MOCK_USERS.manager, module: 'yonetim', action: 'ekleme', entity: 'Kullanıcı', entityId: MOCK_USERS.warehouse, summary: 'Kullanıcı oluşturuldu: Depo Sorumlusu.' },
+    { at: at('2026-11-02', '09:15'), user: MOCK_USERS.manager, module: 'yonetim', action: 'ekleme', entity: 'Kullanıcı', entityId: MOCK_USERS.shift, summary: 'Kullanıcı oluşturuldu: Vardiya Amiri.' },
+    { at: at('2026-11-02', '09:30'), user: MOCK_USERS.manager, module: 'yonetim', action: 'guncelleme', entity: 'Eşik Parametreleri', entityId: 'parametreler', summary: 'Varsayılan eşikler yüklendi: kapasite %85 / %100, fire %5 / %10, hizmet düzeyi %95 (z = 1,65).' },
+    { at: at('2026-11-30', '09:00'), user: MOCK_USERS.manager, module: 'yonetim', action: 'guncelleme', entity: 'Kullanıcı', entityId: 'planlamaci02', summary: 'Durum: Aktif → Pasif', reason: 'Görev değişikliği.' },
+  ]
+  for (const tx of state.stockTxs) {
+    const item = state.items.find((i) => i.itemCode === tx.itemCode)
+    const reversal = tx.kind === 'ters_kayit'
+    drafts.push({
+      at: tx.createdAt,
+      user: tx.createdBy,
+      module: 'stok',
+      action: reversal ? 'ters_kayit' : 'ekleme',
+      entity: 'Stok İşlemi',
+      entityId: tx.id,
+      summary: `${tx.itemCode}${item ? ` ${item.name}` : ''}: ${formatDecimal(tx.qty)} ${item?.unit ?? ''}`.trim() + (reversal ? ` (${tx.reversesTxId} düzeltmesi)` : ''),
+      ...(reversal && { reason: 'Hatalı miktar girişi düzeltildi.' }),
+    })
+  }
+  for (const tr of state.orderTransitions) {
+    const opened = tr.from === null && !tr.orderId.match(/^SP-2026-0(0|10[0-5])/)
+    const decision = tr.from === 'KARAR_BEKLIYOR' && tr.byUser === MOCK_USERS.manager
+    if (!opened && !decision) continue
+    drafts.push({
+      at: tr.at,
+      user: tr.byUser,
+      module: 'siparis',
+      action: decision ? 'karar' : 'ekleme',
+      entity: 'Sipariş',
+      entityId: tr.orderId,
+      summary: decision ? `Karar: ${tr.to === 'IPTAL' ? 'İptal' : tr.to === 'BEKLEMEDE' ? 'Beklet' : 'Onayla'}` : `Sipariş açıldı (${tr.to === 'ONAYLANDI' ? 'otomatik onay' : 'karar bekliyor'}).`,
+      ...(tr.reason && decision && { reason: tr.reason }),
+    })
+  }
+  for (const record of state.productionRecords.slice(-10)) {
+    drafts.push({
+      at: record.createdAt,
+      user: record.createdBy,
+      module: 'uretim',
+      action: 'ekleme',
+      entity: 'Üretim Kaydı',
+      entityId: record.id,
+      summary: `${record.machineCode}: ${formatInteger(record.totalUnits)} adet, fire ${formatPercent(record.scrapRatePct)}.`,
+    })
+  }
+  drafts.push({ at: at('2026-12-08', '11:30'), user: MOCK_USERS.planner, module: 'ana_veri', action: 'guncelleme', entity: 'Vardiya Takvimi', entityId: 'M3#4', summary: 'Planlı duruş: 4 → 0 saat (bakım ertelendi).' })
+  drafts.push({ at: at('2026-12-09', '14:20'), user: MOCK_USERS.planner, module: 'ana_veri', action: 'guncelleme', entity: 'Kalem', entityId: 'ITM007', summary: 'Tedarik süresi: 6 → 7 gün; ROP yeniden hesaplandı.' })
+  drafts.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  for (const draft of drafts) appendAudit(state, draft)
+}
+
 // ---- Tohum kurulumu ----
 
 function buildSeed(): MockDbState {
@@ -585,8 +677,12 @@ function buildSeed(): MockDbState {
     productionRecords: buildProductionRecords(),
     alerts: [],
     thresholds: { ...DEFAULT_THRESHOLDS },
+    thresholdsMeta: { revision: 1, updatedBy: MOCK_USERS.manager, updatedAt: at('2026-11-02', '09:30') },
     lowStockAlertByItem: {},
-    seq: { tx: 0, alert: 0, production: PRODUCTION_SEEDS.length, order: 122 },
+    users: buildUsers(),
+    auditLogs: [],
+    imports: [],
+    seq: { tx: 0, alert: 0, production: PRODUCTION_SEEDS.length, order: 122, audit: 0, user: USER_SEEDS.length, import: 0 },
   }
 
   // Stok hareketleri gerçek kayıt akışından geçer: bakiye, eşik geçişi ve uyarılar tutarlı oluşur.
@@ -620,6 +716,7 @@ function buildSeed(): MockDbState {
   }
 
   buildCapacityAndQualityAlerts(state)
+  seedAuditLog(state)
   return state
 }
 
@@ -662,10 +759,19 @@ export const mockDb = {
   /**
    * Atomik güncelleme: değiştirici bir kopya üzerinde çalışır; hata fırlatırsa hiçbir şey
    * kaydedilmez. Başarılı güncellemeden sonra revizyon artar ve ekranlar sorgularını yeniler.
+   * `audit` verilirse dönen taslaklar aynı adımda denetim kaydına eklenir (R14).
    */
-  update<T>(mutator: (draft: MockDbState) => T): T {
+  update<T>(
+    mutator: (draft: MockDbState) => T,
+    audit?: (result: T, draft: MockDbState) => AuditDraft | readonly AuditDraft[] | null,
+  ): T {
     const draft = structuredClone(current())
     const result = mutator(draft)
+    const entries = audit?.(result, draft)
+    if (entries) {
+      const list = (Array.isArray(entries) ? entries : [entries]) as readonly AuditDraft[]
+      for (const entry of list) appendAudit(draft, entry)
+    }
     state = draft
     persist(draft)
     bumpRevision()

@@ -15,7 +15,8 @@ import type {
   StockTxResult,
   StockTxRow,
 } from '../types/erp'
-import { todayIso } from '../utils/format'
+import { STOCK_TX_KIND_LABELS } from '../types/erp'
+import { formatQuantityWithUnit, todayIso } from '../utils/format'
 import { ApiRequestError, apiGetList, apiPost } from './apiClient'
 import { bumpRevision } from './dataRevision'
 import { compareBelowRop, stockStatusOf, directionOf, roundTo } from './domainRules'
@@ -163,7 +164,14 @@ export async function recordStockTx(request: StockTxRequest, actor: string): Pro
       // Stok değişti: BEKLEMEDE siparişlerde M ve C yeniden kontrol edilir (spec §4.5 [Karar]).
       recheckOnHoldOrders(draft, createdAt)
       return result
-    })
+    }, (result) => ({
+      user: actor,
+      module: 'stok',
+      action: 'ekleme',
+      entity: 'Stok İşlemi',
+      entityId: result.tx.id,
+      summary: `${STOCK_TX_KIND_LABELS[result.tx.kind]}: ${result.tx.itemCode} ${formatQuantityWithUnit(result.tx.qty, result.unit)}; yeni bakiye ${formatQuantityWithUnit(result.newBalance, result.unit)}.`,
+    }))
   }
   const raw = await apiPost('/stock-tx', toApiStockTxRequest(request))
   const items = await listItems().catch(() => [] as Item[])
@@ -194,7 +202,15 @@ export async function reverseStockTx(txId: string, actor: string): Promise<Stock
       )
       recheckOnHoldOrders(draft, createdAt)
       return result
-    })
+    }, (result) => ({
+      user: actor,
+      module: 'stok',
+      action: 'ters_kayit',
+      entity: 'Stok İşlemi',
+      entityId: result.tx.id,
+      summary: `${result.tx.reversesTxId} kaydının ters kaydı: ${result.tx.itemCode} ${formatQuantityWithUnit(result.tx.qty, result.unit)}; yeni bakiye ${formatQuantityWithUnit(result.newBalance, result.unit)}.`,
+      reason: 'Hatalı stok işlemi ters kayıtla düzeltildi (H1).',
+    }))
   }
   const raw = await apiPost(`/stock-tx/${encodeURIComponent(txId)}/reverse`)
   bumpRevision()

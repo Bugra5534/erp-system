@@ -55,6 +55,38 @@ import {
 type TypeFilter = 'tumu' | AlertType
 type LevelFilter = 'tumu' | AlertLevel
 
+type ViewMode = 'liste' | 'gruplu'
+const VIEW_MODES: readonly ViewMode[] = ['liste', 'gruplu']
+
+interface AlertGroup {
+  key: string
+  kind: 'Kalem' | 'Sipariş' | 'Makine' | 'Diğer'
+  code: string
+  name?: string
+  alerts: Alert[]
+}
+
+/** Uyarıları ilgili varlığa göre toplar (spec §3.12): kalem, yoksa sipariş, yoksa makine. */
+function groupAlerts(rows: readonly Alert[]): AlertGroup[] {
+  const groups = new Map<string, AlertGroup>()
+  for (const alert of rows) {
+    const [kind, code, name] = alert.itemCode
+      ? (['Kalem', alert.itemCode, alert.itemName] as const)
+      : alert.orderId
+        ? (['Sipariş', alert.orderId, undefined] as const)
+        : alert.machineCode
+          ? (['Makine', alert.machineCode, alert.machineName] as const)
+          : (['Diğer', '', undefined] as const)
+    const key = `${kind}:${code}`
+    const group = groups.get(key) ?? { key, kind, code, name, alerts: [] }
+    group.alerts.push(alert)
+    groups.set(key, group)
+  }
+  // Görülmemiş kritik uyarısı olan gruplar önce; sonrası listedeki (en yeni önce) sırayla.
+  const hasCritical = (g: AlertGroup) => Number(g.alerts.some((a) => !a.seen && a.level === 'kritik'))
+  return [...groups.values()].sort((a, b) => hasCritical(b) - hasCritical(a))
+}
+
 const SEEN_FILTERS: readonly AlertSeenFilter[] = ['gorulmemis', 'goruldu', 'tumu']
 const LEVEL_FILTERS: readonly LevelFilter[] = ['tumu', 'kritik', 'uyari']
 
@@ -98,15 +130,16 @@ export function AlertsPage({ route }: { route: AppRoute }) {
   const typeFilter = parseOne<TypeFilter>(searchParams.get('tur'), ['tumu', ...allowedTypes], 'tumu')
   const levelFilter = parseOne(searchParams.get('onem'), LEVEL_FILTERS, 'tumu')
   const query = searchParams.get('q') ?? ''
+  const view = parseOne(searchParams.get('gorunum'), VIEW_MODES, 'liste')
 
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkConfirm, setBulkConfirm] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
 
-  function updateParams(next: Partial<Record<'durum' | 'tur' | 'onem' | 'q', string>>) {
+  function updateParams(next: Partial<Record<'durum' | 'tur' | 'onem' | 'q' | 'gorunum', string>>) {
     const params = new URLSearchParams(searchParams)
     for (const [key, value] of Object.entries(next)) {
-      const isDefault = value === '' || value === 'tumu' || (key === 'durum' && value === 'gorulmemis')
+      const isDefault = value === '' || value === 'tumu' || value === 'liste' || (key === 'durum' && value === 'gorulmemis')
       if (isDefault) params.delete(key)
       else params.set(key, value)
     }
@@ -215,14 +248,21 @@ export function AlertsPage({ route }: { route: AppRoute }) {
     )
   } else {
     const props = { rows, role, canAck, pendingIds, onAcknowledge: (id: string) => acknowledge([id]) }
-    content = (
-      <>
-        <AlertCards {...props} />
-        <div className="hidden md:block">
-          <AlertTable {...props} />
+    content =
+      view === 'gruplu' ? (
+        <div className="flex flex-col gap-4">
+          {groupAlerts(rows).map((group) => (
+            <AlertGroupSection key={group.key} group={group} {...props} />
+          ))}
         </div>
-      </>
-    )
+      ) : (
+        <>
+          <AlertCards {...props} />
+          <div className="hidden md:block">
+            <AlertTable {...props} />
+          </div>
+        </>
+      )
   }
 
   return (
@@ -306,6 +346,15 @@ export function AlertsPage({ route }: { route: AppRoute }) {
             value,
             label: value === 'tumu' ? 'Tümü' : ALERT_LEVEL_LABELS[value],
           }))}
+        />
+        <SegmentedControl<ViewMode>
+          label="Görünüm"
+          value={view}
+          onChange={(value) => updateParams({ gorunum: value })}
+          options={[
+            { value: 'liste', label: 'Düz Liste' },
+            { value: 'gruplu', label: 'Kalem & Varlık Bazlı Gruplu' },
+          ]}
         />
         <SearchField
           label="Uyarı ara"
@@ -414,6 +463,29 @@ function AcknowledgeButton({
       Görüldü İşaretle
       <span className="sr-only"> ({alert.id})</span>
     </Button>
+  )
+}
+
+function AlertGroupSection({ group, ...props }: ListProps & { group: AlertGroup }) {
+  const unseen = group.alerts.filter((a) => !a.seen).length
+  const critical = group.alerts.some((a) => !a.seen && a.level === 'kritik')
+  const title = group.code || 'Diğer uyarılar'
+  return (
+    <section aria-label={`${group.kind} ${title}`} className="flex flex-col gap-2">
+      <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <span className="text-slate-600 dark:text-slate-400">{group.kind}</span>
+        <span className="font-mono text-xs">{title}</span>
+        {group.name && <span>{group.name}</span>}
+        {critical && <AlertLevelBadge level="kritik" />}
+        <span className="font-normal text-slate-600 tabular-nums dark:text-slate-400">
+          {group.alerts.length} uyarı, {unseen} görülmemiş
+        </span>
+      </h2>
+      <AlertCards {...props} rows={group.alerts} />
+      <div className="hidden md:block">
+        <AlertTable {...props} rows={group.alerts} />
+      </div>
+    </section>
   )
 }
 

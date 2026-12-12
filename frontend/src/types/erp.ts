@@ -814,6 +814,47 @@ export interface ThresholdParams {
   defaultServiceLevel: number // 0.95
 }
 
+/** Eşik Parametreleri ekranı (spec §3.18): değerler + revizyon + son değiştiren. */
+export interface ThresholdSettings {
+  params: ThresholdParams
+  /** Her kayıtta artar; eşzamanlı düzenleme çakışmasını yakalamak için gönderilir (R16). */
+  revision: number
+  updatedBy?: string
+  updatedAt?: string
+}
+
+// ---- Kullanıcılar (spec §3.19) ----
+export type UserStatus = 'aktif' | 'pasif'
+
+export const USER_STATUS_LABELS: Record<UserStatus, string> = {
+  aktif: 'Aktif',
+  pasif: 'Pasif',
+}
+
+/** Kullanıcı Yönetimi satırı. Parola istemciye hiç gelmez (R17). */
+export interface ManagedUser extends User {
+  /** Takma ad veya görev adı; prototipte kişisel veri işlenmez (Ö2 §4.2). */
+  fullName: string
+  status: UserStatus
+  lastLoginAt?: string
+  updatedAt?: string
+  updatedBy?: string
+}
+
+export interface UserCreateInput {
+  username: string
+  fullName: string
+  role: Role
+  /** Yalnızca oluşturmada gönderilir; sunucuda tuzlanmış özet olarak saklanır. */
+  password: string
+}
+
+export interface UserUpdateInput {
+  fullName: string
+  role: Role
+  status: UserStatus
+}
+
 // ---- CSV ----
 export interface ImportPreview {
   totalRows: number
@@ -827,21 +868,87 @@ export interface ImportResult {
   errors: { row: number; field?: string; message: string }[]
 }
 
+/** Satır doğrulama hataları (Hata tablosu: Satır No · Alan · Hata Mesajı, spec §3.13). */
+export type ImportFieldErrorList = { field?: string; message: string }[]
+
+/** CSV içe aktarma hedefleri (spec §3.13, §6 madde 6). */
+export type ImportTarget = 'kalemler' | 'makineler' | 'vardiya_takvimi' | 'stok_hareketleri'
+
+export const IMPORT_TARGET_LABELS: Record<ImportTarget, string> = {
+  kalemler: 'Kalemler',
+  makineler: 'Makineler',
+  vardiya_takvimi: 'Vardiya Takvimi',
+  stok_hareketleri: 'Stok Hareketleri',
+}
+
+/** Bu oturumda yapılan ve geri alınabilecek içe aktarma (H6). */
+export interface ImportRecord {
+  importId: string
+  target: ImportTarget
+  fileName: string
+  acceptedRows: number
+  createdBy: string
+  createdAt: string
+  /** Oluşturulan kayıtların anahtarları (kalem/makine kodu, "M1#5", stok işlem no). */
+  createdKeys: string[]
+  undoneAt?: string
+}
+
 // ---- Denetim ----
-export type AuditAction = 'ekleme' | 'guncelleme'
+export type AuditAction =
+  | 'ekleme'
+  | 'guncelleme'
+  | 'silme'
+  | 'ters_kayit'
+  | 'karar'
+  | 'ice_aktarma'
+  | 'geri_alma'
+  | 'parola_sifirlama'
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ekleme: 'Ekleme',
   guncelleme: 'Güncelleme',
+  silme: 'Silme',
+  ters_kayit: 'Ters Kayıt',
+  karar: 'Onay Kararı',
+  ice_aktarma: 'İçe Aktarma',
+  geri_alma: 'Geri Alma',
+  parola_sifirlama: 'Parola Sıfırlama',
 }
 
+export type AuditModule = 'stok' | 'siparis' | 'uretim' | 'ana_veri' | 'yonetim' | 'aktarim'
+
+export const AUDIT_MODULE_LABELS: Record<AuditModule, string> = {
+  stok: 'Stok',
+  siparis: 'Sipariş',
+  uretim: 'Üretim',
+  ana_veri: 'Ana Veri',
+  yonetim: 'Yönetim',
+  aktarim: 'Veri Aktarımı',
+}
+
+/** Değiştirilemez işlem kaydı (R14). spec §5 alanları + Rol, Modül ve Özet ön yüz ekleri. */
 export interface AuditEntry {
   id: string
   user: string
   action: AuditAction
+  /** Varlık adı, ör. "Kalem", "Sipariş", "Eşik Parametreleri". */
   entity: string
   entityId: string
   at: string
+  role?: Role
+  module?: AuditModule
+  /** Ne değişti; gerekçe varsa ayrıca `reason`. */
+  summary?: string
+  reason?: string
+}
+
+export interface AuditFilter {
+  from?: string // yyyy-aa-gg
+  to?: string
+  user?: string
+  module?: AuditModule
+  action?: AuditAction
 }
 
 // ---- Hata yanıtı ----

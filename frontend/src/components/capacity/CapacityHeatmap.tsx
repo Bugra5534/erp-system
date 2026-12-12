@@ -8,7 +8,8 @@ import {
   type CapacityWeek,
   type MachineOption,
 } from '../../types/erp'
-import { formatDecimal, formatPercent } from '../../utils/format'
+import { useThresholds } from '../../hooks/useThresholds'
+import { formatDecimal, formatPercent, formatThresholdPct } from '../../utils/format'
 import { CAPACITY_STATUS_ICONS } from '../status/capacity-icons'
 import { CapacityStatusBadge, PeakMachineBadge } from '../status/StatusBadges'
 import { focusRing } from '../ui/styles'
@@ -237,10 +238,13 @@ function HeatmapCell({ cell, onSelect, density }: HeatmapCellProps) {
 
 /** Renk tek bilgi taşıyıcısı değildir: simge + metin + eşik aralığı (R13). */
 function CapacityLegend() {
+  const { capacityWarnPct, capacityCriticalPct } = useThresholds()
+  const warn = formatThresholdPct(capacityWarnPct)
+  const critical = formatThresholdPct(capacityCriticalPct)
   const items: { status: CapacityStatus; range: string }[] = [
-    { status: 'normal', range: '< %85' },
-    { status: 'yuk_uyarisi', range: '%85–100' },
-    { status: 'asiri_yuk', range: '> %100' },
+    { status: 'normal', range: `< ${warn}` },
+    { status: 'yuk_uyarisi', range: `${warn}–${critical}` },
+    { status: 'asiri_yuk', range: `> ${critical}` },
   ]
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-slate-600 dark:text-slate-400" aria-label="Isı haritası açıklaması">

@@ -5,11 +5,10 @@ import { useAsyncData } from '../../hooks/useAsyncData'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import type { AppRoute } from '../../navigation/routes'
 import { listBelowRop } from '../../services/stockService'
-import { STOCK_STATUS_LABELS, type StockBalance } from '../../types/erp'
-import type { CsvColumn } from '../../utils/csv'
-import { formatDateTime, formatQuantity, formatRop } from '../../utils/format'
+import { formatDateTime } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CsvExportButton } from '../../components/data/CsvExportButton'
+import { BELOW_ROP_CSV_COLUMNS } from '../../components/stock/stockCsv'
 import { QueryError, StaleDataWarning } from '../../components/data/QueryState'
 import { StockStatusBadge } from '../../components/status/StatusBadges'
 import { Quantity } from '../../components/stock/Quantity'
@@ -26,19 +25,6 @@ import {
 } from '../../components/ui/Table'
 import { buttonClasses } from '../../components/ui/styles'
 
-const CSV_COLUMNS: readonly CsvColumn<StockBalance>[] = [
-  { header: 'Kalem Kodu', value: (r) => r.itemCode },
-  { header: 'Kalem Adı', value: (r) => r.name },
-  { header: 'Birim', value: (r) => r.unit },
-  { header: 'Güncel Bakiye', value: (r) => formatQuantity(r.balance, r.unit) },
-  { header: 'ROP', value: (r) => formatRop(r.rop) },
-  { header: 'Durum', value: (r) => STOCK_STATUS_LABELS[r.status] },
-  {
-    header: 'Önerilen Sipariş Miktarı',
-    value: (r) => (r.suggestedOrderQty === undefined ? '' : formatQuantity(r.suggestedOrderQty, r.unit)),
-  },
-  { header: 'Uyarı Zamanı', value: (r) => (r.alertAt ? formatDateTime(r.alertAt) : '') },
-]
 
 function AlertTime({ iso }: { iso?: string }) {
   if (!iso) return <span className="text-slate-500 dark:text-slate-400">Uyarı kaydı yok</span>
@@ -185,7 +171,7 @@ export function BelowRopPage({ route }: { route: AppRoute }) {
       <PageHeader
         title={route.title}
         description={route.description}
-        actions={<CsvExportButton fileBase="rop-altindaki-kalemler" columns={CSV_COLUMNS} rows={data} />}
+        actions={<CsvExportButton fileBase="rop-altindaki-kalemler" columns={BELOW_ROP_CSV_COLUMNS} rows={data} />}
       />
 
       {data && data.length > 0 && (

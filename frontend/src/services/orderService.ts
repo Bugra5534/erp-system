@@ -23,6 +23,7 @@ import type {
   OrderStatus,
   OrderTransition,
 } from '../types/erp'
+import { MANAGER_DECISION_LABELS, ORDER_STATUS_LABELS } from '../types/erp'
 import { DECIDABLE_STATUSES } from '../types/erp'
 import { todayIso } from '../utils/format'
 import { ApiRequestError, apiGetList, apiPost, isMissingEndpoint } from './apiClient'
@@ -328,7 +329,17 @@ export function previewDueDate(request: Pick<OrderRequest, 'dueDate' | 'week'>, 
 export async function createOrder(request: OrderRequest, actor: string): Promise<OrderCreateResult> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    return mockDb.update((draft) => applyCreateOrder(draft, request, { actor, at: new Date().toISOString() }))
+    return mockDb.update(
+      (draft) => applyCreateOrder(draft, request, { actor, at: new Date().toISOString() }),
+      ({ order }) => ({
+        user: actor,
+        module: 'siparis',
+        action: 'ekleme',
+        entity: 'Sipariş',
+        entityId: order.id,
+        summary: `${order.productCode} × ${order.qty}, ${order.machineCode} ${order.week}. hafta → ${ORDER_STATUS_LABELS[order.status]}.`,
+      }),
+    )
   }
   const ctx = await loadApiContext()
   const raw = await apiPost(ORDERS_ENDPOINT, toApiOrderRequest(request, productItemIdOf(ctx, request)))
@@ -347,7 +358,18 @@ export async function decideOrder(
 ): Promise<Order> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    return mockDb.update((draft) => applyDecision(draft, request, { actor, at: new Date().toISOString() }))
+    return mockDb.update(
+      (draft) => applyDecision(draft, request, { actor, at: new Date().toISOString() }),
+      (order) => ({
+        user: actor,
+        module: 'siparis',
+        action: 'karar',
+        entity: 'Sipariş',
+        entityId: order.id,
+        summary: `Karar: ${MANAGER_DECISION_LABELS[request.decision]} → ${ORDER_STATUS_LABELS[order.status]}.`,
+        reason: request.reason.trim() || undefined,
+      }),
+    )
   }
   const raw = await apiPost(
     `${ORDERS_ENDPOINT}/${encodeURIComponent(apiId ?? request.orderId)}/decision`,
@@ -365,8 +387,17 @@ export async function releaseOrder(
 ): Promise<OrderReleaseResult> {
   if (USE_MOCK) {
     await delay(MOCK_LATENCY_MS)
-    return mockDb.update((draft) =>
-      applyRelease(draft, orderId, { actor, at: new Date().toISOString(), note: options.note }),
+    return mockDb.update(
+      (draft) => applyRelease(draft, orderId, { actor, at: new Date().toISOString(), note: options.note }),
+      ({ order, issues }) => ({
+        user: actor,
+        module: 'siparis',
+        action: 'guncelleme',
+        entity: 'Sipariş',
+        entityId: order.id,
+        summary: `Üretime verildi; ${issues.length} malzeme çıkışı${issues.length > 0 ? ` (${issues.map((i) => i.txId).join(', ')})` : ''}.`,
+        reason: options.note?.trim() || undefined,
+      }),
     )
   }
   const raw = await apiPost(`${ORDERS_ENDPOINT}/${encodeURIComponent(options.apiId ?? orderId)}/release`, {

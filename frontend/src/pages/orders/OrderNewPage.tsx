@@ -424,7 +424,7 @@ function PrecheckWaiting({ errors }: { errors: FieldErrors }) {
           <strong className="font-mono text-slate-900 dark:text-slate-100">M</strong> {ORDER_RULE_LABELS.M}: ürün ağacındaki bir malzemenin serbest stoğu yetmiyorsa.
         </li>
         <li>
-          <strong className="font-mono text-slate-900 dark:text-slate-100">C</strong> {ORDER_RULE_LABELS.C}: makine-hafta yükü %100’ü aşıyorsa (%85–100 yalnızca uyarı).
+          <strong className="font-mono text-slate-900 dark:text-slate-100">C</strong> {ORDER_RULE_LABELS.C}: makine-hafta yükü aşırı yük eşiğini aşıyorsa (uyarı eşiği ile aşırı yük eşiği arası yalnızca uyarıdır; değerler Eşik Parametreleri'nde).
         </li>
       </ul>
     </div>

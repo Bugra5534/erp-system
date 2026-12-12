@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { mockLogin } from '../mocks/auth'
 import { isRole } from '../auth/permissions'
+import { setSessionActor } from '../services/sessionActor'
 import type { User } from '../types/erp'
 import { AuthContext } from './auth-context'
 
@@ -31,6 +32,9 @@ function readSession(): User | null {
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(readSession)
+
+  // Mock sunucunun oturumu: denetim kaydı ve yazma işlemleri kullanıcıyı buradan alır (R14).
+  useEffect(() => setSessionActor(user), [user])
 
   const login = useCallback(async (username: string, password: string) => {
     const authenticated = await mockLogin({ username, password })
