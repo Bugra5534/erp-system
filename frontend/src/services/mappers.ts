@@ -11,11 +11,15 @@ import {
   type Alert,
   type AlertLevel,
   type AlertType,
+  type CapacityCell,
   type CapacityStatus,
   type Item,
   type ItemType,
   type Order,
   type OrderStatus,
+  type ProductionRecord,
+  type ProductionRecordRequest,
+  type ProductionRecordResult,
   type Role,
   type StockBalance,
   type StockStatus,
@@ -26,7 +30,16 @@ import {
   type StockTxResult,
   type StockTxRow,
 } from '../types/erp'
-import { computeEoq, directionOf, stockStatusOf } from './domainRules'
+import {
+  DEFAULT_THRESHOLDS,
+  capacityStatusOf,
+  computeEoq,
+  computeLoadPct,
+  computeScrapRatePct,
+  directionOf,
+  roundTo,
+  stockStatusOf,
+} from './domainRules'
 
 export type RawRow = Record<string, unknown>
 
@@ -441,5 +454,125 @@ export function toApiStockTxRequest(request: StockTxRequest & { reversesTxId?: s
     order_id: request.orderId ?? null,
     delivered_at: request.deliveredAt ?? null,
     reverses_tx_id: request.reversesTxId ?? null,
+  }
+}
+
+// ---- Kapasite ----
+
+/**
+ * `GET /api/machines` (`v_machine_week_load`) satırı → CapacityCell (spec §3.9, §5).
+ * - Kullanılabilir saat yoksa planlı saat − planlı duruş (spec §4.1)
+ * - Yük % yoksa gereken ÷ kullanılabilir; `load_ratio` (0–1) gelirse yüzdeye çevrilir
+ * - Durum yoksa spec §4.2 eşikleriyle türetilir; NOT_COMPUTABLE → `notComputable` (R18)
+ */
+export function mapMachineWeekLoadRow(
+  raw: unknown,
+  thresholds: Pick<typeof DEFAULT_THRESHOLDS, 'capacityWarnPct' | 'capacityCriticalPct'> = DEFAULT_THRESHOLDS,
+): CapacityCell {
+  const row = normalizeRow(raw)
+  const plannedHours = toNumber(pick(row, 'plannedHours', 'plannedHrs', 'plannedTimeHours'))
+  const plannedDowntimeHours = toNumber(
+    pick(row, 'plannedDowntimeHours', 'plannedDowntime', 'downtimeHours', 'plannedDowntimeHrs'),
+  )
+  const availableHours =
+    toNullableNumber(pick(row, 'availableHours', 'availableHrs', 'capacityHours')) ??
+    roundTo(plannedHours - plannedDowntimeHours, 2)
+  const requiredHours = toNumber(pick(row, 'requiredHours', 'requiredHrs', 'loadHours', 'demandHours'))
+
+  const apiPct = toNullableNumber(pick(row, 'loadPct', 'loadPercent', 'loadPercentage', 'utilizationPct'))
+  const apiRatio = toNullableNumber(pick(row, 'loadRatio'))
+  const load =
+    apiPct !== null
+      ? roundTo(apiPct, 1)
+      : apiRatio !== null
+        ? roundTo(apiRatio * 100, 1)
+        : computeLoadPct(requiredHours, availableHours)
+
+  const apiStatus = fromApiEnum(CAPACITY_STATUS_FROM_API, pick(row, 'status', 'loadStatus', 'capacityStatus'))
+  const notComputable = load === 'hesaplanamaz' || apiStatus === 'hesaplanamaz'
+  const loadPct = load === 'hesaplanamaz' ? 0 : load
+  const status: CapacityStatus =
+    apiStatus && apiStatus !== 'hesaplanamaz' ? apiStatus : capacityStatusOf(loadPct, thresholds)
+
+  return {
+    machineCode: toNullableString(pick(row, 'machineCode', 'machine', 'code')) ?? '',
+    week: toNumber(pick(row, 'week', 'weekNo', 'weekNumber', 'isoWeek')),
+    plannedHours,
+    plannedDowntimeHours,
+    availableHours,
+    requiredHours,
+    loadPct,
+    status,
+    machineName: toNullableString(pick(row, 'machineName', 'name')) ?? undefined,
+    weekStart: toIsoDate(pick(row, 'weekStart', 'weekStartDate', 'startDate')) ?? undefined,
+    weekEnd: toIsoDate(pick(row, 'weekEnd', 'weekEndDate', 'endDate')) ?? undefined,
+    ...(notComputable && { notComputable: true }),
+  }
+}
+
+/** `GET /api/machines` → CapacityCell[] (makine, sonra hafta sırasıyla). */
+export function mapMachineWeekLoad(rows: readonly unknown[]): CapacityCell[] {
+  return rows
+    .map((raw) => mapMachineWeekLoadRow(raw))
+    .filter((cell) => cell.machineCode !== '')
+    .sort((a, b) => a.machineCode.localeCompare(b.machineCode, 'tr', { numeric: true }) || a.week - b.week)
+}
+
+// ---- Üretim ----
+
+/** `GET /api/production-records` satırı → ProductionRecord. Operatör alanı okunmaz (H8). */
+export function mapProductionRecord(raw: unknown): ProductionRecord {
+  const row = normalizeRow(raw)
+  const totalUnits = toNumber(pick(row, 'totalUnits', 'totalQty', 'totalCount'))
+  const goodUnits = toNumber(pick(row, 'goodUnits', 'goodQty', 'goodCount'))
+  const apiScrapPct = toNullableNumber(pick(row, 'scrapRatePct', 'scrapPct', 'scrapPercent'))
+  const apiScrapRatio = toNullableNumber(pick(row, 'scrapRatio'))
+  return {
+    id: toNullableString(pick(row, 'id', 'recordId', 'productionId')) ?? '',
+    machineCode: toNullableString(pick(row, 'machineCode', 'machine')) ?? '',
+    date: toIsoDate(pick(row, 'date', 'productionDate', 'recordDate')) ?? '',
+    runTimeMin: toNumber(pick(row, 'runTimeMin', 'runTimeMinutes', 'runTime')),
+    totalUnits,
+    goodUnits,
+    downtimeMin: toNullableNumber(pick(row, 'downtimeMin', 'downtimeMinutes', 'downtime')) ?? undefined,
+    orderId: toNullableString(pick(row, 'orderId', 'orderNo')) ?? undefined,
+    scrapUnits: toNullableNumber(pick(row, 'scrapUnits', 'scrapQty')) ?? totalUnits - goodUnits,
+    scrapRatePct:
+      apiScrapPct !== null
+        ? roundTo(apiScrapPct, 1)
+        : apiScrapRatio !== null
+          ? roundTo(apiScrapRatio * 100, 1)
+          : computeScrapRatePct(totalUnits, goodUnits),
+    createdBy: toNullableString(pick(row, 'createdBy', 'userName', 'username')) ?? '',
+    createdAt: toIsoDateTime(pick(row, 'createdAt')) ?? '',
+  }
+}
+
+/** `POST /api/production-records` yanıtı `{ record?, alert?, order_scrap_rate_pct? }` → sonuç. */
+export function mapProductionRecordResult(raw: unknown, request: ProductionRecordRequest): ProductionRecordResult {
+  const row = normalizeRow(raw)
+  const recordRaw = pick(row, 'record', 'productionRecord')
+  const record = recordRaw ? mapProductionRecord(recordRaw) : mapProductionRecord({ ...request, ...(raw as object) })
+  const alertRaw = pick(row, 'alert', 'qualityAlert')
+  const alert = alertRaw ? mapAlert(alertRaw) : null
+  return {
+    record,
+    qualityAlert: alert,
+    alertChange: alert ? (toNullableString(pick(row, 'alertChange')) === 'escalated' ? 'escalated' : 'created') : null,
+    orderScrapRatePct: toNullableNumber(pick(row, 'orderScrapRatePct', 'orderScrapPct')) ?? undefined,
+    qualityFlagAdded: toBoolean(pick(row, 'qualityFlagAdded', 'qualityFlag')),
+  }
+}
+
+/** Ön yüz isteği → Laravel gövdesi (snake_case). Operatör kimliği gönderilmez (H8). */
+export function toApiProductionRecordRequest(request: ProductionRecordRequest) {
+  return {
+    machine_code: request.machineCode,
+    date: request.date,
+    run_time_min: request.runTimeMin,
+    total_units: request.totalUnits,
+    good_units: request.goodUnits,
+    downtime_min: request.downtimeMin ?? null,
+    order_id: request.orderId ?? null,
   }
 }

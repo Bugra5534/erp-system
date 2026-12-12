@@ -2,50 +2,59 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * İnce, temaya uyumlu kaydırma çubuğu (sol menü, çekmece, açılır listeler).
- * Standart özellikler Firefox ve Chromium 121+ içindir; ::-webkit-* kuralları Safari içindir.
+ * İnce, temaya uyumlu kaydırma çubuğu — uygulama genelinde: sayfa (html), ana içerik, tablo
+ * kapsayıcıları, sol menü, çekmece ve açılır listeler. Ayrı sınıf gerekmez.
+ * Standart özellikler Firefox ve Chromium 121+ içindir (bu tarayıcılarda ::-webkit-* yok sayılır);
+ * ::-webkit-* kuralları Safari ve eski Chromium içindir.
  */
-@utility scrollbar-subtle {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-slate-300) transparent;
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-300) transparent;
+  }
 
-  &:hover {
+  *:hover {
     scrollbar-color: var(--color-slate-400) transparent;
   }
 
-  &::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+  .dark,
+  .dark * {
+    scrollbar-color: var(--color-slate-700) transparent;
   }
 
-  &::-webkit-scrollbar-track {
+  .dark *:hover,
+  .dark:hover {
+    scrollbar-color: var(--color-slate-600) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 
-  &::-webkit-scrollbar-thumb {
+  ::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 9999px;
     background-color: var(--color-slate-300);
     background-clip: content-box;
   }
 
-  &::-webkit-scrollbar-thumb:hover {
+  ::-webkit-scrollbar-thumb:hover {
     background-color: var(--color-slate-400);
   }
 
-  &:where(.dark, .dark *) {
-    scrollbar-color: var(--color-slate-700) transparent;
-  }
-
-  &:where(.dark, .dark *):hover {
-    scrollbar-color: var(--color-slate-600) transparent;
-  }
-
-  &:where(.dark, .dark *)::-webkit-scrollbar-thumb {
+  .dark ::-webkit-scrollbar-thumb,
+  .dark::-webkit-scrollbar-thumb {
     background-color: var(--color-slate-700);
   }
 
-  &:where(.dark, .dark *)::-webkit-scrollbar-thumb:hover {
+  .dark ::-webkit-scrollbar-thumb:hover,
+  .dark::-webkit-scrollbar-thumb:hover {
     background-color: var(--color-slate-600);
   }
 }

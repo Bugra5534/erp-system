@@ -190,7 +190,7 @@ export function Combobox({
           id={listboxId}
           role="listbox"
           aria-label={label}
-          className="scrollbar-subtle absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
           {filtered.length === 0 ? (
             <li className="px-3 py-2.5 text-slate-600 dark:text-slate-400">{emptyText}</li>

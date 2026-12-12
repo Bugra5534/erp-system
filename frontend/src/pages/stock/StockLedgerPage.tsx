@@ -20,6 +20,7 @@ import type { CsvColumn } from '../../utils/csv'
 import { formatDate, formatDateTime, formatQuantity, formatQuantityWithUnit } from '../../utils/format'
 import { PageHeader } from '../../components/layout/PageHeader'
 import { CsvExportButton } from '../../components/data/CsvExportButton'
+import { PeriodFields } from '../../components/data/PeriodFields'
 import { QueryError, StaleDataWarning } from '../../components/data/QueryState'
 import { StockTxKindBadge } from '../../components/status/StatusBadges'
 import { BalancePreview } from '../../components/stock/BalancePreview'
@@ -68,7 +69,7 @@ export function StockLedgerPage({ route }: { route: AppRoute }) {
   usePageTitle(route.title)
   const user = useCurrentUser()
   const { revision } = useErpData()
-  const { period, setPeriod } = usePeriod()
+  const { period } = usePeriod()
   const [searchParams, setSearchParams] = useSearchParams()
   const itemQuery = searchParams.get('kalem') ?? ''
   const kind = parseKind(searchParams.get('tur'))
@@ -210,24 +211,7 @@ export function StockLedgerPage({ route }: { route: AppRoute }) {
       />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end lg:gap-4">
-        <Input
-          label="Başlangıç"
-          type="date"
-          value={period.from}
-          max={period.to}
-          onChange={(event) => setPeriod({ from: event.target.value, to: period.to })}
-          className="tabular-nums"
-          containerClassName="lg:w-44"
-        />
-        <Input
-          label="Bitiş"
-          type="date"
-          value={period.to}
-          min={period.from}
-          onChange={(event) => setPeriod({ from: period.from, to: event.target.value })}
-          className="tabular-nums"
-          containerClassName="lg:w-44"
-        />
+        <PeriodFields />
         <div className="relative lg:w-72">
           <Input
             label="Kalem"

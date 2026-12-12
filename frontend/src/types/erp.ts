@@ -270,6 +270,41 @@ export interface ProductionRecord extends ProductionRecordRequest {
   // operatör kimliği yok (H8)
 }
 
+/** Üretim Kayıtları filtresi (spec §3.10): dönem + makine. */
+export interface ProductionRecordFilter {
+  from?: string // yyyy-aa-gg, üretim tarihi
+  to?: string
+  machineCode?: string
+}
+
+/** Fire oranı eşik düzeyi (spec §4.2): uyarı > %5, kritik > %10. */
+export type ScrapLevel = 'normal' | 'uyari' | 'kritik'
+
+export const SCRAP_LEVEL_LABELS: Record<ScrapLevel, string> = {
+  normal: 'Normal',
+  uyari: 'Fire Uyarısı',
+  kritik: 'Kritik Fire',
+}
+
+/** Formdaki salt-okunur hurda adet ve anlık fire oranı (spec §3.10 [Karar]). */
+export interface ScrapPreview {
+  scrapUnits: number
+  scrapRatePct: number
+  level: ScrapLevel
+}
+
+/** Kaydedilen üretim kaydı + Kural Q sonucu (spec §4.2, §4.5). */
+export interface ProductionRecordResult {
+  record: ProductionRecord
+  /** Kayıtla oluşan veya düzeyi yükselen kalite uyarısı. */
+  qualityAlert: Alert | null
+  alertChange: AlertChange | null
+  /** Bağlı siparişin bu kayıttan sonraki toplam fire oranı (%). */
+  orderScrapRatePct?: number
+  /** Siparişe bu kayıtla Kalite İşareti eklendi. */
+  qualityFlagAdded: boolean
+}
+
 // ---- Kapasite ----
 export type CapacityStatus = 'normal' | 'yuk_uyarisi' | 'asiri_yuk'
 
@@ -288,6 +323,43 @@ export interface CapacityCell {
   requiredHours: number
   loadPct: number
   status: CapacityStatus // yuk_uyarisi: 85–100; asiri_yuk: > 100
+  // Ön yüz ekleri (v_machine_week_load'da varsa doldurulur):
+  machineName?: string
+  weekStart?: string // yyyy-aa-gg; dönem filtresi için (API: hafta biçimi, spec §6.10)
+  weekEnd?: string
+  /** Kullanılabilir saat yok: yük yerine "Hesaplanamaz" gösterilir (R18). */
+  notComputable?: boolean
+}
+
+export interface CapacityWeek {
+  week: number
+  start?: string
+  end?: string
+}
+
+export interface MachineOption {
+  machineCode: string
+  name: string
+}
+
+/** Kapasite ekranının üst kartları (spec §3.9). */
+export interface CapacitySummary {
+  /** Dönem ortalaması en yüksek makine; veri yoksa null. */
+  peakMachineCode: string | null
+  peakAvgLoadPct: number | null
+  /** En yüklü makinenin en yüksek yüklü haftası. */
+  peakWeek: { week: number; loadPct: number } | null
+  /** Yük > %100 makine-hafta sayısı. */
+  overloadCount: number
+  /** %85 ≤ yük ≤ %100 makine-hafta sayısı. */
+  warningCount: number
+}
+
+export interface CapacityOverview {
+  cells: CapacityCell[]
+  machines: MachineOption[]
+  weeks: CapacityWeek[]
+  summary: CapacitySummary
 }
 
 // ---- KPI ----

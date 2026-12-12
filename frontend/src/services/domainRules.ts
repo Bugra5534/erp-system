@@ -6,12 +6,25 @@
 import type {
   CapacityStatus,
   KpiValue,
+  ScrapLevel,
   StockStatus,
   StockTxDirection,
   StockTxKind,
   ThresholdParams,
 } from '../types/erp'
 import { formatQuantityWithUnit, formatRop, isCountUnit } from '../utils/format'
+
+/**
+ * spec §4.2 varsayılan eşikleri (Eşik Parametreleri ekranı, §3.18). Sunucu yanıtında eşik
+ * veya durum alanı yoksa yedek türetmede kullanılır; mock depo da bu değerlerle tohumlanır.
+ */
+export const DEFAULT_THRESHOLDS: ThresholdParams = {
+  capacityWarnPct: 85,
+  capacityCriticalPct: 100,
+  scrapWarnPct: 5,
+  scrapCriticalPct: 10,
+  defaultServiceLevel: 0.95,
+}
 
 export function roundTo(value: number, digits: number): number {
   const factor = 10 ** digits
@@ -176,6 +189,16 @@ export function computeOee(input: OeeInput): OeeResult {
 export function computeScrapRatePct(totalUnits: number, goodUnits: number): number {
   if (totalUnits <= 0) return 0
   return roundTo(((totalUnits - goodUnits) / totalUnits) * 100, 1)
+}
+
+/** spec §4.2 kalite eşikleri: uyarı fire > %5, kritik fire > %10. */
+export function scrapLevelOf(
+  scrapRatePct: number,
+  thresholds: Pick<ThresholdParams, 'scrapWarnPct' | 'scrapCriticalPct'>,
+): ScrapLevel {
+  if (scrapRatePct > thresholds.scrapCriticalPct) return 'kritik'
+  if (scrapRatePct > thresholds.scrapWarnPct) return 'uyari'
+  return 'normal'
 }
 
 export interface OtdOrder {

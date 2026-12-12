@@ -20,6 +20,8 @@ const sizeClasses: Record<SegmentedSize, string> = {
 }
 
 export interface SegmentedControlProps<T extends string> {
+  /** fieldset id'si; doğrulama hatasında ilk seçeneğe odaklanmak için. */
+  id?: string
   /** Grup etiketi (fieldset legend). */
   label: string
   /** Etiketi görsel olarak gizler; ekran okuyucu yine okur. */
@@ -40,6 +42,7 @@ export interface SegmentedControlProps<T extends string> {
  * erişilebilirliği tarayıcıdan gelir.
  */
 export function SegmentedControl<T extends string>({
+  id,
   label,
   hideLabel = false,
   value,
@@ -56,6 +59,7 @@ export function SegmentedControl<T extends string>({
 
   return (
     <fieldset
+      id={id}
       className={cn('flex min-w-0 flex-col gap-1.5', className)}
       aria-describedby={error ? errorId : undefined}
     >

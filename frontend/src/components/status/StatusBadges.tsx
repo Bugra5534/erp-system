@@ -10,6 +10,7 @@ import {
   Eye,
   Info,
   Minus,
+  TrendingUp,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
@@ -21,6 +22,7 @@ import {
   ORDER_FLAG_LABELS,
   ORDER_STATUS_LABELS,
   ROLE_LABELS,
+  SCRAP_LEVEL_LABELS,
   STOCK_STATUS_LABELS,
   STOCK_TX_KIND_LABELS,
   type AlertLevel,
@@ -28,9 +30,12 @@ import {
   type OrderFlag,
   type OrderStatus,
   type Role,
+  type ScrapLevel,
   type StockStatus,
   type StockTxKind,
 } from '../../types/erp'
+import { formatPercent } from '../../utils/format'
+import { CAPACITY_STATUS_ICONS, SCRAP_LEVEL_ICONS } from './capacity-icons'
 import { ROLE_ICONS } from './role-icons'
 import { STOCK_TX_KIND_ICONS } from './stock-tx-icons'
 
@@ -66,9 +71,15 @@ const STOCK_TX_KIND_BADGES: Record<StockTxKind, BadgeSpec> = {
 }
 
 const CAPACITY_STATUS_BADGES: Record<CapacityStatus, BadgeSpec> = {
-  normal: { tone: 'emerald', icon: CircleCheck },
-  yuk_uyarisi: { tone: 'amber', icon: TriangleAlert },
-  asiri_yuk: { tone: 'rose', icon: CircleAlert },
+  normal: { tone: 'emerald', icon: CAPACITY_STATUS_ICONS.normal },
+  yuk_uyarisi: { tone: 'amber', icon: CAPACITY_STATUS_ICONS.yuk_uyarisi },
+  asiri_yuk: { tone: 'rose', icon: CAPACITY_STATUS_ICONS.asiri_yuk },
+}
+
+const SCRAP_LEVEL_TONES: Record<ScrapLevel, BadgeTone> = {
+  normal: 'emerald',
+  uyari: 'amber',
+  kritik: 'rose',
 }
 
 const ALERT_LEVEL_BADGES: Record<AlertLevel, BadgeSpec> = {
@@ -158,6 +169,25 @@ export function RoleBadge({ role }: { role: Role }) {
   return (
     <Badge tone="slate" icon={ROLE_ICONS[role]}>
       {ROLE_LABELS[role]}
+    </Badge>
+  )
+}
+
+/** Fire % (spec §4.2): > %5 amber, > %10 rose. Düzey simge + ekran okuyucu metniyle de verilir. */
+export function ScrapRateBadge({ pct, level }: { pct: number; level: ScrapLevel }) {
+  return (
+    <Badge tone={SCRAP_LEVEL_TONES[level]} icon={SCRAP_LEVEL_ICONS[level]} className="tabular-nums">
+      {formatPercent(pct)}
+      {level !== 'normal' && <span className="sr-only"> ({SCRAP_LEVEL_LABELS[level]})</span>}
+    </Badge>
+  )
+}
+
+/** Dönemin en yüklü makinesi (spec §3.9). */
+export function PeakMachineBadge() {
+  return (
+    <Badge tone="sky" icon={TrendingUp}>
+      En Yüklü
     </Badge>
   )
 }

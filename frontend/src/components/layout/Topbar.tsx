@@ -5,7 +5,7 @@ import { useAuth, useCurrentUser } from '../../context/auth-context'
 import { RoleBadge } from '../status/StatusBadges'
 import { Button } from '../ui/Button'
 import { focusRing } from '../ui/styles'
-import { DataFreshness, PeriodSelector } from './PeriodSelector'
+import { CompactPeriodSelector, DataFreshness, PeriodSelector } from './PeriodSelector'
 import { ThemeToggle } from './ThemeToggle'
 
 export interface TopbarProps {
@@ -16,7 +16,8 @@ export interface TopbarProps {
 
 /**
  * Üst çubuk (spec §2.1): uygulama adı, dönem seçici, son güncelleme, tema,
- * kullanıcı + rol, Çıkış. xl altı ekranlarda dönem satırı ikinci sıraya iner.
+ * kullanıcı + rol, Çıkış. xl altı ekranlarda dönem satırı ikinci sıraya iner; telefonda (< md)
+ * bu satır tek satırlık açılır dönem özetine dönüşür.
  */
 export function Topbar({ onOpenMenu, menuOpen, menuId }: TopbarProps) {
   const user = useCurrentUser()
@@ -68,7 +69,11 @@ export function Topbar({ onOpenMenu, menuOpen, menuId }: TopbarProps) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 px-4 py-2 md:px-6 lg:px-8 xl:hidden dark:border-slate-800">
+      <div className="border-t border-slate-200 px-3 py-1 md:hidden dark:border-slate-800">
+        <CompactPeriodSelector />
+      </div>
+
+      <div className="hidden flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 px-6 py-2 md:flex lg:px-8 xl:hidden dark:border-slate-800">
         <PeriodSelector />
         <DataFreshness />
       </div>

@@ -85,7 +85,7 @@ export function Drawer({
             className="-mr-2 shrink-0"
           />
         </div>
-        <div className="scrollbar-subtle flex-1 overflow-y-auto">{children}</div>
+        <div className="flex-1 overflow-y-auto">{children}</div>
         {footer && (
           <div className="shrink-0 border-t border-slate-200 p-4 dark:border-slate-800">
             {footer}

@@ -70,7 +70,7 @@ export function AppShell() {
           collapsed ? 'lg:w-16' : 'lg:w-64',
         )}
       >
-        <div className="scrollbar-subtle flex-1 overflow-x-hidden overflow-y-auto px-2 py-4">
+        <div className="flex-1 overflow-x-hidden overflow-y-auto px-2 py-4">
           <SidebarNav collapsed={collapsed} />
         </div>
         <div className="border-t border-slate-200 p-2 dark:border-slate-800">

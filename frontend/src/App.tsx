@@ -11,6 +11,9 @@ import { LoginPage } from './pages/LoginPage'
 import { OrderDetailPage } from './pages/OrderDetailPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { UnauthorizedPage } from './pages/UnauthorizedPage'
+import { CapacityPage } from './pages/capacity/CapacityPage'
+import { ProductionNewPage } from './pages/production/ProductionNewPage'
+import { ProductionRecordsPage } from './pages/production/ProductionRecordsPage'
 import { BelowRopPage } from './pages/stock/BelowRopPage'
 import { StockBalancesPage } from './pages/stock/StockBalancesPage'
 import { StockLedgerPage } from './pages/stock/StockLedgerPage'
@@ -31,6 +34,12 @@ function pageFor(route: AppRoute) {
       return <StockLedgerPage route={route} />
     case '/siparisler/:id':
       return <OrderDetailPage route={route} />
+    case '/kapasite':
+      return <CapacityPage route={route} />
+    case '/uretim/yeni':
+      return <ProductionNewPage route={route} />
+    case '/uretim':
+      return <ProductionRecordsPage route={route} />
     default:
       return <PlaceholderPage route={route} />
   }

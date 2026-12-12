@@ -128,3 +128,12 @@ export function parseDecimalInput(text: string): number | null {
   if (!DECIMAL_INPUT.test(trimmed)) return null
   return Number(trimmed.replace(',', '.'))
 }
+
+const INTEGER_INPUT = /^\d+$/
+
+/** Adet alanları: yalnızca rakam (tam sayı ≥ 0). Geçersizse `null`. */
+export function parseIntegerInput(text: string): number | null {
+  const trimmed = text.trim()
+  if (!INTEGER_INPUT.test(trimmed)) return null
+  return Number(trimmed)
+}

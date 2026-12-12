@@ -23,6 +23,7 @@ import type {
 } from '../types/erp'
 import { bumpRevision } from '../services/dataRevision'
 import {
+  DEFAULT_THRESHOLDS as BASE_THRESHOLDS,
   capacityStatusOf,
   computeLoadPct,
   computeRop,
@@ -68,13 +69,8 @@ export const SOLVED_EXAMPLES = {
   otdPct: 80.9,
 } as const
 
-export const DEFAULT_THRESHOLDS: ThresholdParams = {
-  capacityWarnPct: 85,
-  capacityCriticalPct: 100,
-  scrapWarnPct: 5,
-  scrapCriticalPct: 10,
-  defaultServiceLevel: 0.95,
-}
+/** spec §4.2 varsayılan eşikleri; tek kaynak domainRules.ts. */
+export const DEFAULT_THRESHOLDS: ThresholdParams = BASE_THRESHOLDS
 
 // ---- Durum ----
 
@@ -95,7 +91,8 @@ export interface MockDbState {
   seq: { tx: number; alert: number; production: number; order: number }
 }
 
-const SCHEMA_VERSION = 1
+// 2: M5 makinesi ve M5 siparişleri/üretim kayıtları eklendi (eski oturum verisi yeniden tohumlanır).
+const SCHEMA_VERSION = 2
 const STORAGE_KEY = 'erp-mock-db'
 
 // ---- Tohum: yardımcılar ----
@@ -157,6 +154,7 @@ const MACHINES: Machine[] = [
   { machineCode: 'M2', name: 'Fiber Lazer Kesim', idealCycleTimeMin: 0.9, processTimeHoursPerUnit: 0.018 },
   { machineCode: 'M3', name: 'Kaynak Robotu', idealCycleTimeMin: 1.2, processTimeHoursPerUnit: 0.0257 },
   { machineCode: 'M4', name: 'Toz Boya Hattı', idealCycleTimeMin: 0.6, processTimeHoursPerUnit: 0.012 },
+  { machineCode: 'M5', name: 'Montaj İstasyonu', idealCycleTimeMin: 1.0, processTimeHoursPerUnit: 0.02 },
 ]
 
 /** Planlı duruş (saat), hafta 1–6. Planlı saat her hafta 5 gün × 2 vardiya × 8 saat = 80. */
@@ -165,6 +163,7 @@ const DOWNTIME: Record<string, readonly number[]> = {
   M2: [6, 4, 4, 8, 4, 4],
   M3: [4, 4, 4, 0, 4, 4], // hafta 4 kullanılabilir 80 saat (yük örneği)
   M4: [2, 2, 2, 2, 2, 2],
+  M5: [3, 3, 3, 3, 3, 3],
 }
 
 function buildShiftCalendar(): ShiftCalendar[] {
@@ -217,6 +216,12 @@ const ACTIVE_ORDERS: readonly ActiveOrderSeed[] = [
   { id: 'SP-2026-0116', productCode: 'ITM009', qty: 900, machineCode: 'M2', week: 6, dueDate: '2026-12-30', status: 'KARAR_BEKLIYOR', flags: { materialShort: true } },
   { id: 'SP-2026-0117', productCode: 'ITM010', qty: 300, machineCode: 'M4', week: 6, dueDate: '2026-12-31', status: 'BEKLEMEDE', flags: { materialShort: true } },
   { id: 'SP-2026-0118', productCode: 'ITM008', qty: 200, machineCode: 'M1', week: 6, dueDate: '2026-12-31', status: 'IPTAL' },
+  // M5 (geçmiş kovası yok): terminler bugün ve sonrası → zamanında teslim paydasını değiştirmez.
+  // Yük: 2.600 · 3.000 · 2.800 · 3.400 adet × 0,02 sa ÷ 77 sa → %67,5 · %77,9 · %72,7 · %88,3 (Yük Uyarısı)
+  { id: 'SP-2026-0119', productCode: 'ITM010', qty: 2600, machineCode: 'M5', week: 1, dueDate: '2026-12-14', status: 'STOKTA' },
+  { id: 'SP-2026-0120', productCode: 'ITM008', qty: 3000, machineCode: 'M5', week: 2, dueDate: '2026-12-16', status: 'STOKTA' },
+  { id: 'SP-2026-0121', productCode: 'ITM009', qty: 2800, machineCode: 'M5', week: 3, dueDate: '2026-12-17', status: 'URETIMDE' },
+  { id: 'SP-2026-0122', productCode: 'ITM010', qty: 3400, machineCode: 'M5', week: 4, dueDate: '2026-12-22', status: 'URETIMDE' },
 ]
 
 /**
@@ -454,6 +459,11 @@ const PRODUCTION_SEEDS: readonly ProductionSeed[] = [
   { machineCode: 'M4', date: '2026-12-04', runTimeMin: 960, totalUnits: 1200, goodUnits: 1126, downtimeMin: 15, orderId: 'SP-2026-0108' },
   { machineCode: 'M4', date: '2026-12-04', runTimeMin: 2700, totalUnits: 4300, goodUnits: 4251, downtimeMin: 15 },
   { machineCode: 'M4', date: '2026-12-11', runTimeMin: 3200, totalUnits: 4750, goodUnits: 4690, downtimeMin: 30, orderId: 'SP-2026-0113' },
+  { machineCode: 'M5', date: '2026-11-20', runTimeMin: 3100, totalUnits: 2580, goodUnits: 2531, downtimeMin: 40 },
+  { machineCode: 'M5', date: '2026-11-27', runTimeMin: 3550, totalUnits: 2990, goodUnits: 2902, downtimeMin: 35 },
+  { machineCode: 'M5', date: '2026-12-04', runTimeMin: 3300, totalUnits: 2790, goodUnits: 2723, downtimeMin: 50, orderId: 'SP-2026-0121' },
+  // Fire 165 / 1.500 = %11,0 > %10: siparişsiz kayıt, listede kritik fire örneği
+  { machineCode: 'M5', date: '2026-12-11', runTimeMin: 1980, totalUnits: 1500, goodUnits: 1335, downtimeMin: 120 },
 ]
 
 function buildProductionRecords(): ProductionRecord[] {
@@ -485,12 +495,17 @@ export function computeCapacityCells(state: MockDbState): CapacityCell[] {
     const availableHours = entry.plannedHours - entry.plannedDowntimeHours
     const load = computeLoadPct(requiredHours, availableHours)
     const loadPct = load === 'hesaplanamaz' ? 0 : load
+    const week = MOCK_WEEKS.find((w) => w.week === entry.week)
     return {
       ...entry,
       availableHours,
       requiredHours,
       loadPct,
       status: capacityStatusOf(loadPct, state.thresholds),
+      machineName: machine?.name,
+      weekStart: week?.start,
+      weekEnd: week?.end,
+      ...(load === 'hesaplanamaz' && { notComputable: true }),
     }
   })
 }
@@ -547,7 +562,7 @@ function buildSeed(): MockDbState {
     alerts: [],
     thresholds: { ...DEFAULT_THRESHOLDS },
     lowStockAlertByItem: {},
-    seq: { tx: 0, alert: 0, production: PRODUCTION_SEEDS.length, order: 118 },
+    seq: { tx: 0, alert: 0, production: PRODUCTION_SEEDS.length, order: 122 },
   }
 
   // Stok hareketleri gerçek kayıt akışından geçer: bakiye, eşik geçişi ve uyarılar tutarlı oluşur.

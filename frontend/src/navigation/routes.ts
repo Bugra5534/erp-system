@@ -336,3 +336,12 @@ export function canAccessPath(role: Role, path: string): boolean {
 export function stockLedgerPath(itemCode: string): string {
   return `/stok/islemler?kalem=${encodeURIComponent(itemCode)}`
 }
+
+/** Makine ve haftaya süzülmüş Sipariş Listesi (spec §3.9 "hücreye tıkla → siparişler"). */
+export function ordersPath(filter: { machineCode?: string; week?: number }): string {
+  const params = new URLSearchParams()
+  if (filter.machineCode) params.set('makine', filter.machineCode)
+  if (filter.week !== undefined) params.set('hafta', String(filter.week))
+  const qs = params.toString()
+  return qs ? `/siparisler?${qs}` : '/siparisler'
+}
