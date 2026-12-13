@@ -22,6 +22,7 @@ class SqlServerService
             '-P', $password,
             '-d', $database,
             '-C',
+            '-N', 'disable',
             '-W',
             '-y', '0',
             '-s', "\t",

@@ -95,23 +95,26 @@ class ProductionController extends Controller
         ];
         $rawDec = strtoupper(trim($validated['decision']));
         $newStatus = $map[$rawDec] ?? 'APPROVED';
-        $reason = str_replace("'", "''", trim((string) ($validated['reason'] ?? 'Yönetici kararı uygulandı.')));
-
+        $rawReason = trim((string) ($validated['reason'] ?? ''));
+        if (in_array($rawDec, ['REJECT','REDDET','CANCEL','İPTAL','IPTAL','HOLD','BEKLET','MOVE','TAŞI','TASI'], true) && $rawReason === '') {
+            return response()->json(['message' => 'Bu karar türü için gerekçe (reason) zorunludur.'], 422);
+        }
+        $reason = str_replace("'", "''", $rawReason !== '' ? $rawReason : 'Yönetici kararı uygulandı.');
         $actor = $request->attributes->get('auth_user') ?? [];
         $actorId = (int) ($actor['user_id'] ?? 1);
-
+        $actorRole = strtoupper(trim((string) ($actor['role_code'] ?? 'MANAGER')));
         $existing = $this->sql->queryAssoc("SELECT order_id, status_code FROM dbo.production_order WHERE order_id = {$id}");
         if (empty($existing)) {
             return response()->json(['message' => 'Sipariş bulunamadı.'], 404);
         }
         $fromStatus = $existing[0]['status_code'] ?? null;
-        $fromSql = $fromStatus !== null
-            ? "'" . str_replace("'", "''", (string) $fromStatus) . "'"
-            : 'NULL';
-
-        $this->sql->query(
-            "SET NOCOUNT ON; UPDATE dbo.production_order SET status_code = '{$newStatus}' WHERE order_id = {$id}; INSERT INTO dbo.order_status_history (order_id, from_status, to_status, changed_by, changed_at, reason) VALUES ({$id}, {$fromSql}, '{$newStatus}', {$actorId}, GETDATE(), '{$reason}');"
-        );
+        $fromSql = $fromStatus !== null ? "'" . str_replace("'", "''", (string) $fromStatus) . "'" : 'NULL';
+        $safeRole = str_replace("'", "''", $actorRole);
+        $allowed = $this->sql->queryAssoc("SELECT TOP 1 transition_id FROM dbo.order_status_transition WHERE (({$fromSql} IS NULL AND from_status IS NULL) OR from_status = {$fromSql}) AND to_status = '{$newStatus}' AND allowed_role = '{$safeRole}'");
+        if (empty($allowed)) {
+            return response()->json(['message' => "Geçersiz durum geçişi ({$fromStatus} -> {$newStatus})."], 422);
+        }
+        $this->sql->query("SET NOCOUNT ON; UPDATE dbo.production_order SET status_code = '{$newStatus}' WHERE order_id = {$id}; INSERT INTO dbo.order_status_history (order_id, from_status, to_status, changed_by, changed_at, reason) VALUES ({$id}, {$fromSql}, '{$newStatus}', {$actorId}, GETDATE(), '{$reason}');");
 
         $rows = $this->sql->queryAssoc("SELECT * FROM dbo.production_order WHERE order_id = {$id}");
 
